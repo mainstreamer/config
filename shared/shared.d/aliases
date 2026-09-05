@@ -918,53 +918,6 @@ btophelp() {
 BTOPHELP
 }
 
-# atuinhelp: atuin shell history cheatsheet
-atuinhelp() {
-    cat <<'ATUINHELP'
- Atuin Cheatsheet
-─────────────────────────────────────────────────
- Atuin replaces Ctrl+R with a searchable, syncable shell history database.
-
- IN THE SHELL
-  Ctrl+R              open interactive history search
-  Up arrow            also opens atuin search (if configured)
-
- INTERACTIVE SEARCH
-  Type                filter history in real time
-  Enter               execute selected command
-  Tab                 paste to command line (edit before running)
-  Ctrl+D / Delete     remove entry from history
-  Alt+1 … Alt+9       jump to entry by position
-  Esc                 cancel
-
- SEARCH FILTERS (prefix your query)
-  exit:0              only successful commands
-  exit:1              only failed commands
-  host:machine        commands from a specific machine
-  cwd:/path           commands run in a specific directory
-  before:2025-01-01   commands before a date
-  after:2024-06-01    commands after a date
-
-  Example: exit:0 git push       successful git pushes only
-
- CLI COMMANDS
-  atuin stats                   most used commands + frequency
-  atuin history list            raw history dump
-  atuin search <query>          non-interactive search
-  atuin import auto             import existing shell history
-  atuin sync                    sync history with server
-
- SETUP (cloud sync — optional)
-  atuin register -u <user> -e <email> -p <pass>   create account
-  atuin login    -u <user> -p <pass>              login on another machine
-  atuin sync                                       pull history from server
-
-  Config file: ~/.config/atuin/config.toml
-  Enable:      touch ~/.config/atuin/.enabled
-
-ATUINHELP
-}
-
 # shortcutshelp: custom keybindings added by this setup (shell-level only)
 shortcutshelp() {
     cat <<'SHORTCUTSHELP'
@@ -981,7 +934,7 @@ shortcutshelp() {
          Alt+C → ç   Alt+O → ø   Alt+F → ƒ
 
  FZF — history & process
-  Ctrl+R          fuzzy shell history search (atuin if enabled, fzf otherwise)
+  Ctrl+R          fuzzy shell history search
 
  BROOT — file tree
   br              launch broot (interactive tree, cd-on-exit enabled)
@@ -1106,7 +1059,6 @@ HDR
     echo ""
     echo " SHELL"
     _u starship "starship" "cross-shell prompt with git/language context"
-    _u atuin    "atuin"    "shell history sync across machines (Ctrl+R)"
     _u tmux     "tmux"     "terminal multiplexer — panes, windows, sessions"
     echo ""
     echo " GIT"
@@ -1136,11 +1088,10 @@ HDR
 info() {
     local helpdir="${XDG_DATA_HOME:-$HOME/.local/share}/epicli/help"
 
-    _info_topics=(atuin archive btop git keybindings navigation networking shell shortcuts utilities)
+    _info_topics=(archive btop git keybindings navigation networking shell shortcuts utilities)
 
     _info_build() {
         mkdir -p "$helpdir"
-        atuinhelp       > "$helpdir/atuin"
         extracthelp     > "$helpdir/archive"
         btophelp        > "$helpdir/btop"
         githelp         > "$helpdir/git"

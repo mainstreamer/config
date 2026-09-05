@@ -1,7 +1,6 @@
 # Brewfile - Standard packages (works on macOS and Linux)
 # Install: brew bundle
 # Update:  brew bundle --force cleanup
-# Dev packages: see Brewfile.dev
 
 # ------------------------------------------------------------------------------
 # Core CLI tools
@@ -29,7 +28,6 @@ brew "tmux"
 # Shell & prompt
 # ------------------------------------------------------------------------------
 brew "starship"     # cross-shell prompt (works in bash and zsh)
-brew "atuin"        # cross-machine shell history sync
 
 # ------------------------------------------------------------------------------
 # Git enhancements

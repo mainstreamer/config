@@ -7,11 +7,8 @@ Personal cross-platform developer environment for Linux and macOS.
 ### Quick install (curl)
 
 ```bash
-# Standard (no sudo required)
+# No sudo required
 curl -fsSL https://tldr.icu/i | bash
-
-# Developer mode (requires sudo — full dev toolchain, language servers, etc.)
-curl -fsSL https://tldr.icu/i | bash -s -- --dev
 ```
 
 ### Homebrew
@@ -42,7 +39,7 @@ epicli   # run after installing new version via brew
 ## Usage
 
 ```bash
-epicli status    # Show installed version and profile
+epicli status    # Show installed version
 epicli check     # Check for updates
 epicli update    # Update to latest version
 epicli uninstall # Remove epicli and all managed config
@@ -58,22 +55,81 @@ This removes the epicli directory, CLI, managed config files (`.bashrc`, `.zshrc
 
 ## Supported Platforms
 
+Homebrew installs the entire CLI tool list identically on every
+platform below — no per-distro package-manager branching.
+
 | Platform | Package method |
 |----------|---------------|
 | Fedora | Homebrew |
 | Debian | Homebrew |
-| Ubuntu / Pop!_OS | apt + GitHub releases |
-| Arch | pacman + AUR |
-| Alpine | apk + cargo |
+| Ubuntu / Pop!_OS | Homebrew (Linuxbrew) |
+| Arch | Homebrew (Linuxbrew) |
 | macOS | Homebrew |
 
-## Install Profiles
+For a complete audit of every network call and file operation the
+installer performs, function by function, see
+[docs/INSTALL_FLOW.md](docs/INSTALL_FLOW.md). For the test suite that
+verifies it (lint, unit tests, real Docker/macOS integration runs), see
+[docs/TESTING.md](docs/TESTING.md).
 
-- **Standard** (default) — no sudo required. CLI tools (nvim, fzf, rg, fd, bat, eza, zoxide, starship, lazygit, delta, gh, htop, btop, atuin, tree), shell aliases, prompt themes, docker helpers, nvim with basic editing plugins.
-- **Local** (`--local`) — everything in standard plus personal machine tools.
-- **Dev** (`--dev`) — requires sudo. Everything in standard plus full dev toolchain, language servers, and nvim autocompletion.
+## Install Profile
+
+One profile: no sudo required. CLI tools (nvim, fzf, rg, fd, bat, eza,
+zoxide, starship, lazygit, delta, gh, htop, btop, tree), shell aliases,
+prompt themes, docker helpers, nvim as a fast text editor
+(no LSP/autocompletion).
+
+A fuller LSP/language-toolchain Neovim setup, and a set of one-off
+personal scripts (VPN, file encryption, screen recording, etc.) that used
+to install via a `--dev`/`--local` flag, are archived under `archive/`
+instead of maintained live — see [Project Structure](#project-structure)
+below.
 
 See [CLAUDE.md](CLAUDE.md) for full documentation.
+
+## Project Structure
+
+```
+config/
+├── install.sh              # Main installer (curl-able via tldr.icu/i)
+├── Makefile                # Local dev workflow + release pipeline
+├── latest                  # Version file for update checking
+│
+├── lib/                     # Installer logic, sourced by install.sh after download
+│   ├── deps.sh               # Homebrew install — the one mechanism, every platform
+│   ├── links.sh               # Symlink creation, backup, custom apps
+│   ├── postinstall.sh          # Nvim plugin sync, install summary
+│   ├── cli.sh                   # version/check/update/uninstall + generates ~/.local/bin/epicli
+│   └── manifest.sh               # Version tracking + install manifest
+│
+├── shared/                  # Cross-platform shell environment (symlinked into $HOME)
+│   ├── .bashrc / .zshrc / .bash_profile / .profile
+│   ├── starship.toml         # Default prompt theme
+│   ├── themes/                # Alternate starship theme presets
+│   └── shared.d/               # Modular shell scripts (symlinked to ~/.shared.d)
+│       └── aliases, docker, git, fzf, ...
+│
+├── nvim/                    # Neovim config (symlinked to ~/.config/nvim)
+│   ├── init.lua
+│   └── lua/config/lazy.lua    # Editing/navigation plugins, no LSP/autocomplete
+│
+├── deps/                    # What gets installed
+│   ├── Brewfile               # Homebrew packages (all brew-based platforms)
+│   ├── apps.conf                # Custom GUI/CLI apps per platform (editable)
+│   └── composer.json             # PHP tool dependencies
+│
+├── settings/                # Platform-specific app settings (guake, iterm2, mc)
+│
+├── archive/                 # Removed features kept for reference/reuse — nothing here is installed
+│   ├── nvim-dev-setup/        # Former --dev mode: LSP + language toolchains
+│   └── local-scripts/          # One-off personal scripts: VPN, file encryption,
+│                                  screen recording, USB key mount, etc.
+│                                  Each file's README explains how to source it
+│                                  manually and what it depends on.
+│
+├── scripts/                 # bump-version.sh, fix-treesitter.sh
+└── docs/                    # ARCHITECTURE.md, CLAUDE.md, DEPLOYMENT.md, etc.
+```
 
 ## Deployment
 

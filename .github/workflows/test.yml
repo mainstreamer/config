@@ -1,0 +1,47 @@
+name: Test
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  shellcheck:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: shellcheck install.sh + lib/*.sh
+        run: shellcheck install.sh lib/*.sh
+
+  unit-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run unit tests
+        run: bash tests/run.sh
+
+  integration:
+    needs: [shellcheck, unit-tests]
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        image: [fedora:latest, debian:latest, ubuntu:latest, archlinux:latest]
+    container:
+      image: ${{ matrix.image }}
+    steps:
+      - name: Install git (needed by actions/checkout inside minimal images)
+        run: |
+          if command -v dnf &>/dev/null; then dnf install -y git sudo; fi
+          if command -v apt-get &>/dev/null; then apt-get update && apt-get install -y git sudo; fi
+          if command -v pacman &>/dev/null; then pacman -Sy --noconfirm git sudo; fi
+      - uses: actions/checkout@v4
+      - name: Run install.sh and verify the tool list
+        run: bash tests/integration/run.sh
+
+  integration-macos:
+    needs: [shellcheck, unit-tests]
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run install.sh and verify the tool list
+        run: bash tests/integration/run.sh

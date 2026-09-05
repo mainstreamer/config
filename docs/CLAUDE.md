@@ -4,9 +4,25 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-Personal developer environment configuration for Linux and macOS. Unified cross-platform configs with smart platform detection. Two modes: **standard** (default, no sudo) and **dev** (full toolchain, requires sudo).
+Personal developer environment configuration for Linux and macOS. Unified cross-platform configs with smart platform detection. One install profile.
 
 **Repository**: https://github.com/mainstreamer/config
+
+## Installer Maintenance
+
+**Any change to `install.sh` or `lib/*.sh` must be reflected in
+[docs/INSTALL_FLOW.md](INSTALL_FLOW.md) in the same commit.** That
+document is a complete, function-by-function trace of every network call
+and file operation the installer performs — it's the audit trail for
+what this repo does to a user's machine. Adding/removing a function,
+changing what it downloads or writes, or changing which platform branch
+calls it all require an update there. Treat a diff to the installer
+without a matching diff to that doc as incomplete.
+
+There's also an automated test suite covering this code (lint + unit +
+real Docker/macOS integration runs) — see
+[docs/TESTING.md](TESTING.md). Run `make test-lint test-unit` before
+committing installer changes; CI runs all three tiers on every push/PR.
 
 ## Quick Install
 
@@ -16,27 +32,28 @@ curl -fsSL https://tldr.icu/i | bash
 
 # Option 2: Homebrew (then run epicli once to complete setup)
 brew install mainstreamer/epicli/epicli && epicli
-
-# Developer mode (requires sudo)
-curl -fsSL https://tldr.icu/i | bash -s -- --dev
 ```
 
-## Modes
+## What gets installed
 
-| | **Standard** (default) | **Dev** (`--dev`) |
-|---|---|---|
-| Sudo | Not required | Required |
-| CLI tools | eza, bat, zoxide, fzf, fd, rg, delta, starship, lazygit, gh, atuin | Same |
-| Shell | Aliases, prompt, docker helpers, cleanup, enc/key tools | Same |
-| Nvim | Treesitter, telescope, file tree, git signs, basic editing | + LSP, autocomplete, formatters, harpoon, trouble, diffview |
-| Languages | None | Go, Rust, PHP, Node, Python (runtimes + LSP servers) |
+- **CLI tools**: eza, bat, zoxide, fzf, fd, rg, delta, starship, lazygit, gh
+- **Shell**: aliases, prompt, docker helpers, dependency checker
+- **Nvim**: Treesitter, telescope, file tree, git signs, terminal — no LSP/autocompletion
+
+Two feature sets that used to install automatically are now archived
+instead of maintained live:
+- `archive/nvim-dev-setup/` — a fuller LSP + language-toolchain Neovim
+  setup (Rust/Go/PHP/Node/Python runtimes + LSP servers), formerly
+  `--dev` mode.
+- `archive/local-scripts/` — one-off personal-machine scripts (rec,
+  hidevpn, enc, key, unglitch, cleanup), formerly `--local` mode. Each
+  has a README explaining what it does and how to source it manually.
 
 ## Makefile Commands
 
 ```bash
 # Remote install (fresh system)
-make install-remote              # Standard mode
-make install-remote-dev          # Dev mode
+make install-remote              # Install from GitHub
 
 # Local development
 make install                     # Full local install (auto-backup first)
@@ -77,37 +94,41 @@ config/
 ├── shared/                 # Cross-platform shell environment
 │   ├── .bashrc             # Linux entry point
 │   ├── .zshrc              # macOS entry point
-│   ├── starship.toml       # Prompt config (symlinked to ~/.config/)
+│   ├── themes/             # Starship theme presets (symlinked to ~/.config/)
 │   └── shared.d/           # Shared scripts (work in bash & zsh)
-│       ├── aliases         # Common aliases (eza, bat, zoxide, git)
-│       ├── prompt          # Starship init
+│       ├── aliases         # Common aliases + cheatsheets (eza, bat, zoxide, git, fzf, btop...)
 │       ├── docker          # Docker helpers
-│       ├── cleanup         # Media file organizer
-│       ├── where           # IP geolocation
-│       ├── enc             # File encryption (AES-256)
-│       ├── key             # USB key management
-│       ├── hidevpn         # VPN via encrypted configs
-│       ├── rec             # ffmpeg recording helpers
-│       ├── atuin           # History sync (disabled by default)
-│       ├── depcheck        # Dependency checker
-│       ├── dep.lst         # Expected tools list
-│       └── unglitch        # GDM restart alias
+│       ├── git             # Git enhancements (delta, lazygit)
+│       ├── fzf             # fzf key-bindings and helpers
+│       ├── broot           # Interactive tree browser (br, cd-on-exit)
+│       ├── crypto          # Hashing, signatures, certs, password generation
+│       ├── theme-switcher  # Switch starship prompt themes
+│       ├── dec             # URL decoder
+│       ├── enc             # Base64 encode/decode (b64, b64d)
+│       ├── reindex         # sync alias
+│       ├── depcheck        # Dependency checker (reads dep.lst)
+│       └── dep.lst         # Expected tools list
+│
+│   Personal one-off scripts (VPN, file encryption, screen recording, USB
+│   key mount, media cleanup, GDM restart) used to live in shared/local.d/
+│   — archived at archive/local-scripts/, see that folder's README.
 │
 ├── nvim/                   # Neovim config (symlinked to ~/.config/nvim)
-│   ├── init.lua            # Entry with standard/dev mode detection
+│   ├── init.lua            # Entry point
 │   └── lua/config/
-│       ├── lazy.lua            # Dev config (LSP, autocomplete, all plugins)
-│       └── lazy-standard.lua   # Standard config (basic editing)
+│       └── lazy.lua            # Plugin spec: editing, no LSP/autocomplete
 │
 ├── deps/                   # Dependency lists (what to install)
-│   ├── Brewfile            # Standard Homebrew packages
-│   ├── Brewfile.dev        # Dev-only Homebrew packages
+│   ├── Brewfile            # Homebrew packages
 │   ├── apps.conf           # Custom apps (editable)
-│   └── composer.json       # PHP tools (dev)
+│   └── composer.json       # PHP tools
 │
 ├── settings/               # Platform-specific app settings
 │   ├── linux/guake.dconf
 │   └── macos/              # iterm2 profile + keybindings
+│
+├── archive/                # Archived features kept for reference/reuse
+│   └── nvim-dev-setup/     # Former --dev mode: LSP + language toolchains
 │
 └── scripts/
     └── bump-version.sh     # Version bumper
@@ -148,13 +169,6 @@ cleanup 7      # From last 7 days
 
 Finds video/image files >512KB, moves to `~/Documents/Cleanup/YYYY-MM-DD/` folders by creation date.
 
-## Neovim Modes
-
-- **Dev**: LSP, autocompletion, all plugins (default when `--dev` installed)
-- **Standard**: Basic editing, no LSP. Active when:
-  - `NVIM_STANDARD=1 nvim`
-  - File: `~/.config/nvim/.standard` (created by standard install)
-
 ## Key Bindings (Neovim)
 
 - `<Space>` - Leader
@@ -162,7 +176,6 @@ Finds video/image files >512KB, moves to `~/Documents/Cleanup/YYYY-MM-DD/` folde
 - `<leader>fg` - Live grep
 - `<C-n>` - File tree
 - `ttt` - Terminal
-- `gd` - Go to definition
 - `<leader>tg` - Lazygit
 
 ## Version Management
@@ -173,25 +186,22 @@ epicli check     # Compare with remote (tldr.icu/latest)
 epicli update    # Update to latest
 ```
 
-## Atuin (Disabled by Default)
-
-```bash
-touch ~/.config/atuin/.enabled
-source ~/.bashrc
-atuin register  # or: atuin login
-atuin import auto
-```
-
 ## Supported Platforms
 
-| OS | Package Manager | Notes |
-|----|-----------------|-------|
-| Fedora | Homebrew | |
-| Debian | Homebrew | |
-| Ubuntu/Pop!_OS | apt + GitHub releases | |
-| Arch | pacman + AUR | |
-| Alpine | apk + cargo | |
-| macOS | Homebrew | |
+Homebrew installs the entire CLI tool list identically on every
+platform — no per-distro package-manager branching.
+
+| OS | Package Manager |
+|----|-----------------|
+| Fedora | Homebrew |
+| Debian | Homebrew |
+| Ubuntu/Pop!_OS | Homebrew (Linuxbrew) |
+| Arch | Homebrew (Linuxbrew) |
+| macOS | Homebrew |
+
+On Arch/Ubuntu/Pop!_OS, tools installed this way live outside your
+system package manager's purview — they update via `epicli update`
+(which runs `brew upgrade`), not `pacman -Syu`/`apt upgrade`.
 
 ## Development Workflow
 

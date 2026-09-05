@@ -15,7 +15,7 @@ cmd_uninstall() {
     echo "  - Config files (~/.bashrc, ~/.bash_profile, ~/.profile, ~/.config/nvim, etc.)"
     echo "  - Homebrew (/home/linuxbrew/.linuxbrew)"
     echo ""
-    read -p "Are you sure? [y/N] " confirm
+    read -r -p "Are you sure? [y/N] " confirm
     [[ "$confirm" != [yY] ]] && echo "Aborted." && exit 0
 
     info "Removing config files..."
@@ -64,14 +64,11 @@ cmd_version() {
     echo -e "${BLUE}$PROJECT_NAME${NC} v$(get_local_version) ($(get_install_date))"
 
     if [ -f "$MANIFEST_FILE" ]; then
-        # Support both old mode= and new profile= format
-        local profile=$(grep '^profile=' "$MANIFEST_FILE" | cut -d= -f2)
-        [ -z "$profile" ] && profile=$(grep '^mode=' "$MANIFEST_FILE" | cut -d= -f2)
         local platform=$(grep '^platform=' "$MANIFEST_FILE" | cut -d= -f2)
-        echo "  Profile: $profile | Platform: $platform | Location: $DOTFILES_TARGET"
+        echo "  Platform: $platform | Location: $DOTFILES_TARGET"
 
         # Display each section from manifest
-        local sections="tools dev-tools configs utilities local-utils"
+        local sections="tools configs utilities"
         for section in $sections; do
             local content
             content=$(sed -n "/^\[$section\]/,/^\[/{/^\[/d;/^#/d;/^$/d;p}" "$MANIFEST_FILE" 2>/dev/null)
@@ -82,10 +79,8 @@ cmd_version() {
             local label="$section"
             case "$section" in
                 tools)      label="Tools ($count)" ;;
-                dev-tools)  label="Dev tools ($count)" ;;
                 configs)    label="Configs" ;;
                 utilities)  label="Utilities ($count)" ;;
-                local-utils) label="Local utils ($count)" ;;
             esac
 
             echo ""
@@ -119,54 +114,19 @@ cmd_check() {
     fi
 }
 
-# Reconstruct install flags from manifest profile or explicit args
-# Usage: _build_update_flags [user-provided flags...]
-_build_update_flags() {
-    local flags=""
-
-    # If user passed explicit flags, use those (override stored profile)
-    if [ $# -gt 0 ]; then
-        for arg in "$@"; do
-            case "$arg" in
-                --standard) flags="" ;;  # strip everything
-                --local)    flags="$flags --local" ;;
-                --dev)      flags="$flags --dev" ;;
-            esac
-        done
-        echo "$flags"
-        return
-    fi
-
-    # No explicit flags: read profile from manifest
-    if [ -f "$MANIFEST_FILE" ]; then
-        local profile=$(grep '^profile=' "$MANIFEST_FILE" | cut -d= -f2)
-        # Fallback for old mode= format
-        [ -z "$profile" ] && profile=$(grep '^mode=' "$MANIFEST_FILE" | cut -d= -f2)
-        case "$profile" in
-            *local*) flags="$flags --local" ;;
-        esac
-        case "$profile" in
-            *dev*) flags="$flags --dev" ;;
-        esac
-    fi
-    echo "$flags"
-}
-
 cmd_update() {
-    local ver_arg=""
-    local profile_args=()
+    local ver_arg="" ver_value=""
     while [ $# -gt 0 ]; do
         case "$1" in
-            --version) ver_arg="--version $2"; shift 2 ;;
-            *) profile_args+=("$1"); shift ;;
+            --version) ver_value="$2"; ver_arg="--version $2"; shift 2 ;;
+            *) shift ;;
         esac
     done
 
     local local_ver=$(get_local_version)
     local remote_ver=$(get_remote_version)
-    local flags=$(_build_update_flags "${profile_args[@]}")
 
-    if [ ${#profile_args[@]} -eq 0 ] && [ -z "$ver_arg" ] && [ "$local_ver" = "$remote_ver" ]; then
+    if [ -z "$ver_arg" ] && [ "$local_ver" = "$remote_ver" ]; then
         ok "Already at $local_ver"
         return 0
     fi
@@ -174,7 +134,7 @@ cmd_update() {
     if [ -n "$ver_arg" ]; then
         info "Installing $ver_arg..."
     else
-        info "Updating $local_ver -> $remote_ver${flags:+ (profile:$flags)}"
+        info "Updating $local_ver -> $remote_ver"
     fi
 
     if [ "${EPICLI_HOMEBREW:-}" = "1" ]; then
@@ -183,20 +143,21 @@ cmd_update() {
             return 1
         fi
         _brew_update
-        _brew_apply $flags
+        _brew_apply
+    elif [ -n "$ver_value" ]; then
+        curl -fsSL "$BASE_URL/i" | bash -s -- --update --version "$ver_value"
     else
-        curl -fsSL "$BASE_URL/i" | bash -s -- --update $flags $ver_arg
+        curl -fsSL "$BASE_URL/i" | bash -s -- --update
     fi
 }
 
 cmd_force_update() {
-    local flags=$(_build_update_flags "$@")
-    info "Forcing fresh installation${flags:+ (profile:$flags)}..."
+    info "Forcing fresh installation..."
     if [ "${EPICLI_HOMEBREW:-}" = "1" ]; then
         _brew_update
-        _brew_apply $flags
+        _brew_apply
     else
-        curl -fsSL "$BASE_URL/i" | bash -s -- --update $flags
+        curl -fsSL "$BASE_URL/i" | bash -s -- --update
     fi
 }
 
@@ -222,17 +183,8 @@ _brew_apply() {
         [ -f "$f" ] && source "$f"
     done
 
-    # Apply profile flags
-    for arg in "$@"; do
-        case "$arg" in
-            --dev)   DEV_MODE=true ;;
-            --local) LOCAL_MODE=true ;;
-        esac
-    done
-
     detect_os
     install_deps
-    [ "$DEV_MODE" = true ] && setup_dev_tools
     link_configs
     post_install
     save_version
@@ -305,35 +257,6 @@ _verified_exec() {
     local rc=$?; rm -f "$installer"; return $rc
 }
 
-# Reconstruct install flags from manifest profile
-_profile_flags() {
-    local flags=""
-    if [ -f "$MANIFEST" ]; then
-        local profile=$(grep '^profile=' "$MANIFEST" | cut -d= -f2)
-        [ -z "$profile" ] && profile=$(grep '^mode=' "$MANIFEST" | cut -d= -f2)
-        case "$profile" in *local*) flags="$flags --local" ;; esac
-        case "$profile" in *dev*) flags="$flags --dev" ;; esac
-    fi
-    echo "$flags"
-}
-
-# Build flags: use explicit args if given, otherwise read from manifest
-_build_flags() {
-    if [ $# -gt 0 ]; then
-        local flags=""
-        for arg in "$@"; do
-            case "$arg" in
-                --standard) flags="" ;;
-                --local)    flags="$flags --local" ;;
-                --dev)      flags="$flags --dev" ;;
-            esac
-        done
-        echo "$flags"
-    else
-        _profile_flags
-    fi
-}
-
 case "${1:-status}" in
     status|version)
         if [ -f "$VER_FILE" ]; then
@@ -341,21 +264,17 @@ case "${1:-status}" in
             date=$(sed -n '2p' "$VER_FILE")
             echo "$NAME v$ver ($date)"
             if [ -f "$MANIFEST" ]; then
-                profile=$(grep '^profile=' "$MANIFEST" | cut -d= -f2)
-                [ -z "$profile" ] && profile=$(grep '^mode=' "$MANIFEST" | cut -d= -f2)
                 platform=$(grep '^platform=' "$MANIFEST" | cut -d= -f2)
-                echo "  Profile: $profile | Platform: $platform"
+                echo "  Platform: $platform"
                 echo ""
-                for section in tools dev-tools configs utilities local-utils; do
+                for section in tools configs utilities; do
                     content=$(sed -n "/^\[$section\]/,/^\[/{/^\[/d;/^#/d;/^$/d;p}" "$MANIFEST" 2>/dev/null)
                     [ -z "$content" ] && continue
                     count=$(echo "$content" | wc -l)
                     case "$section" in
                         tools)      label="Tools ($count)" ;;
-                        dev-tools)  label="Dev tools ($count)" ;;
                         configs)    label="Configs" ;;
                         utilities)  label="Utilities ($count)" ;;
-                        local-utils) label="Local utils ($count)" ;;
                     esac
                     echo "  $label:"
                     echo "$content" | while IFS= read -r line; do echo "    $line"; done
@@ -376,20 +295,16 @@ case "${1:-status}" in
     update|up)
         shift
         ver_arg=""
-        profile_args=()
         while [ $# -gt 0 ]; do
             case "$1" in
                 --version) ver_arg="--version $2"; shift 2 ;;
-                *) profile_args+=("$1"); shift ;;
+                *) shift ;;
             esac
         done
-        flags=$(_build_flags "${profile_args[@]}")
-        _verified_exec --update $flags $ver_arg
+        _verified_exec --update $ver_arg
         ;;
     force-update|--force)
-        shift
-        flags=$(_build_flags "$@")
-        _verified_exec --update $flags
+        _verified_exec --update
         ;;
     uninstall)
         [ -f "$DOTFILES/install.sh" ] && bash "$DOTFILES/install.sh" uninstall || _verified_exec uninstall
@@ -413,12 +328,9 @@ case "${1:-status}" in
         echo "$NAME - dotfiles manager"
         echo ""
         echo "Commands:"
-        echo "  status              Show installed version and profile"
+        echo "  status              Show installed version"
         echo "  check               Check for available updates"
-        echo "  update / up         Update (preserves current profile)"
-        echo "  update --local      Upgrade to standard+local profile"
-        echo "  update --dev        Upgrade to standard+dev profile"
-        echo "  update --standard   Downgrade to standard only"
+        echo "  update / up         Update to latest version"
         echo "  update --version X  Install a specific version (e.g. 3.3.7)"
         echo "  force-update        Force reinstall (ignore version check)"
         echo "  uninstall           Remove $NAME and all symlinks"

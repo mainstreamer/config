@@ -4,13 +4,11 @@
 #
 # Usage:
 #   curl -fsSL https://tldr.icu/i | bash
-#   curl -fsSL https://tldr.icu/i | bash -s -- --dev
 #
 # Or clone and run:
 #   ./install.sh
-#   ./install.sh --dev
 #
-# Supported: Fedora, Debian, Ubuntu, Pop!_OS, Arch, Alpine, macOS
+# Supported: Fedora, Debian, Ubuntu, Pop!_OS, Arch, macOS
 #
 set -e
 
@@ -38,8 +36,6 @@ BACKUPS_DIR="$HOME/.${PROJECT_NAME}-backups"
 MANIFEST_FILE="$HOME/.${PROJECT_NAME}-manifest"
 
 OS="$(uname -s)"
-DEV_MODE=false
-LOCAL_MODE=false
 FORCE_DOWNLOAD=false
 REQUESTED_VERSION=""
 SKIP_VERIFY=false
@@ -63,7 +59,6 @@ export DEBIAN_FRONTEND=noninteractive
 # Utility helpers (needed by both bootstrap and lib/ code)
 # ------------------------------------------------------------------------------
 
-# Run command with sudo (dev mode only)
 maybe_sudo() {
     if command -v sudo &>/dev/null; then
         sudo "$@"
@@ -97,8 +92,6 @@ print_install_hint() {
         warn "Install with: sudo apt install -y $packages"
     elif command -v pacman &>/dev/null; then
         warn "Install with: sudo pacman -S $packages"
-    elif command -v apk &>/dev/null; then
-        warn "Install with: sudo apk add $packages"
     fi
 }
 
@@ -194,16 +187,12 @@ setup_config_dir() {
 
     # Ensure curl is available
     if ! command -v curl &>/dev/null; then
-        if [ "$DEV_MODE" = true ]; then
-            if command -v apt &>/dev/null; then
-                maybe_sudo apt update && maybe_sudo apt install -y curl
-            elif command -v dnf &>/dev/null; then
-                maybe_sudo dnf install -y curl
-            elif command -v pacman &>/dev/null; then
-                maybe_sudo pacman -Sy --noconfirm curl
-            elif command -v apk &>/dev/null; then
-                maybe_sudo apk add curl
-            fi
+        if command -v apt &>/dev/null; then
+            maybe_sudo apt update && maybe_sudo apt install -y curl
+        elif command -v dnf &>/dev/null; then
+            maybe_sudo dnf install -y curl
+        elif command -v pacman &>/dev/null; then
+            maybe_sudo pacman -Sy --noconfirm curl
         else
             error "curl is required but not installed."
             print_install_hint "curl"
@@ -239,7 +228,7 @@ setup_config_dir() {
     fi
 
     # Verify archive signature (only when downloaded from our server)
-    if [ "$archive_from_self" = true ] && ! [ "$LOCAL_MODE" = true ] && [ "${EPICLI_HOMEBREW:-}" != "1" ]; then
+    if [ "$archive_from_self" = true ] && [ "${EPICLI_HOMEBREW:-}" != "1" ]; then
         _verify_archive_signature "$archive_file"
     fi
 
@@ -319,32 +308,6 @@ setup_config_dir() {
 
     DOTFILES_DIR="$DOTFILES_TARGET"
     ok "Configuration activated successfully"
-
-    # Run platform configuration after extraction (dev mode only - needs sudo)
-    if [ "$DEV_MODE" = true ]; then
-        run_platform_config
-    fi
-}
-
-# Platform-specific configuration (delegates to deps/platform/)
-run_platform_config() {
-    local platform_installer="$DOTFILES_DIR/deps/platform/installer.sh"
-
-    if [ ! -f "$platform_installer" ]; then
-        warn "Platform installer script not found: $platform_installer"
-        return 1
-    fi
-
-    info "Running platform configuration for $DISTRO..."
-
-    # Run the platform installation driver
-    if source "$platform_installer" "$DISTRO"; then
-        ok "Platform configuration completed for $DISTRO"
-        return 0
-    else
-        warn "Failed to complete platform configuration for $DISTRO"
-        return 1
-    fi
 }
 
 # ------------------------------------------------------------------------------
@@ -352,20 +315,23 @@ run_platform_config() {
 # ------------------------------------------------------------------------------
 
 detect_os() {
+    # EPICLI_TEST_ROOT lets tests point this at a fixture directory
+    # instead of the real /etc — empty in production, so real installs
+    # are unaffected.
+    local etc="${EPICLI_TEST_ROOT:-}/etc"
+
     case "$OS" in
         Linux*)
             PLATFORM="linux"
-            if [ -f /etc/alpine-release ]; then
-                DISTRO="alpine"
-            elif [ -f /etc/pop-os/os-release ]; then
+            if [ -f "$etc/pop-os/os-release" ]; then
                 DISTRO="popos"
-            elif [ -f /etc/arch-release ]; then
+            elif [ -f "$etc/arch-release" ]; then
                 DISTRO="arch"
-            elif [ -f /etc/lsb-release ] && grep -q "Ubuntu" /etc/lsb-release 2>/dev/null; then
+            elif [ -f "$etc/lsb-release" ] && grep -q "Ubuntu" "$etc/lsb-release" 2>/dev/null; then
                 DISTRO="ubuntu"
-            elif [ -f /etc/fedora-release ]; then
+            elif [ -f "$etc/fedora-release" ]; then
                 DISTRO="fedora"
-            elif [ -f /etc/debian_version ]; then
+            elif [ -f "$etc/debian_version" ]; then
                 DISTRO="debian"
             else
                 DISTRO="unknown"
@@ -380,10 +346,7 @@ detect_os() {
             ;;
     esac
 
-    local mode_str="standard"
-    [ "$LOCAL_MODE" = true ] && mode_str="standard+local"
-    [ "$DEV_MODE" = true ] && mode_str="${mode_str}+dev"
-    info "Detected: $PLATFORM ($DISTRO) [$mode_str]"
+    info "Detected: $PLATFORM ($DISTRO)"
 }
 
 # ------------------------------------------------------------------------------
@@ -393,28 +356,20 @@ detect_os() {
 parse_args() {
     DEPS_ONLY=false
     STOW_ONLY=false
+    APPS_ONLY=false
 
     while [[ $# -gt 0 ]]; do
         case "$1" in
-            --dev)
-                DEV_MODE=true
-                shift
-                ;;
-            --local)
-                LOCAL_MODE=true
-                shift
-                ;;
-            --standard)
-                LOCAL_MODE=false
-                DEV_MODE=false
-                shift
-                ;;
             --deps-only)
                 DEPS_ONLY=true
                 shift
                 ;;
             --stow-only)
                 STOW_ONLY=true
+                shift
+                ;;
+            --apps-only)
+                APPS_ONLY=true
                 shift
                 ;;
             --update)
@@ -426,6 +381,7 @@ parse_args() {
                 shift
                 ;;
             --version)
+                [ -n "${2:-}" ] || error "--version requires a value, e.g. --version 3.3.7"
                 REQUESTED_VERSION="$2"
                 FORCE_DOWNLOAD=true
                 shift 2
@@ -449,14 +405,9 @@ $PROJECT_NAME Bootstrap Script
 
 QUICK INSTALL:
     curl -fsSL https://tldr.icu/i | bash
-    curl -fsSL https://tldr.icu/i | bash -s -- --local
-    curl -fsSL https://tldr.icu/i | bash -s -- --local --dev
 
 COMMANDS:
-    ./install.sh                    Install (standard mode, no sudo required)
-    ./install.sh --local            Standard + personal machine tools
-    ./install.sh --dev              Full developer environment (requires sudo)
-    ./install.sh --local --dev      All profiles combined
+    ./install.sh                    Install (no sudo required)
     ./install.sh version            Show installed version
     ./install.sh check              Check for updates
     ./install.sh update             Update to latest version
@@ -465,30 +416,17 @@ COMMANDS:
     ./install.sh uninstall          Remove everything
 
     # After install, use the '$PROJECT_NAME' CLI:
-    $PROJECT_NAME status            Show installed version and profile
+    $PROJECT_NAME status            Show installed version
     $PROJECT_NAME check             Check for updates
-    $PROJECT_NAME update            Update to latest version (preserves profile)
-    $PROJECT_NAME update --local    Upgrade to local profile
-    $PROJECT_NAME update --standard Downgrade to standard only
+    $PROJECT_NAME update            Update to latest version
     $PROJECT_NAME force-update      Force fresh installation
 
 OPTIONS:
-  --local       Personal machine extras (no sudo required)
-                - Everything in standard mode PLUS:
-                - rec, hidevpn, enc, key, unglitch, cleanup
-
-  --dev         Full developer environment (requires sudo)
-                - Everything in standard mode PLUS:
-                - Language runtimes: Go, Rust, PHP, Node, Python
-                - LSP servers: gopls, rust-analyzer, pyright, phpactor, ts_ls
-                - Nvim dev config: autocompletion, LSP, formatters
-                - GUI tools: guake, feh, Nerd Fonts
-
-  --standard    Explicitly set standard profile only (strips local+dev)
-
   --deps-only   Install packages only, skip symlink creation
 
   --stow-only   Create symlinks only, skip package installation
+
+  --apps-only   Install custom apps from deps/apps.conf only
 
   --skip-verify Bypass install.sh/archive signature verification
                 Use only if you know why verification is failing (e.g.
@@ -496,31 +434,24 @@ OPTIONS:
 
   --help, -h    Show this help message
 
-PROFILES:
-  Standard (default):
-    - No sudo required
-    - CLI tools: nvim, fzf, rg, fd, bat, eza, zoxide, starship,
-                 lazygit, delta, gh, htop, btop, atuin, tree
-    - Shell aliases, prompt themes, docker helpers
-    - Nvim with basic editing plugins (no LSP)
+INSTALLS:
+  - No sudo required
+  - CLI tools: nvim, fzf, rg, fd, bat, eza, zoxide, starship,
+               lazygit, delta, gh, htop, btop, tree
+  - Shell aliases, prompt themes, docker helpers
+  - Nvim: fast text editor (no LSP/autocompletion)
 
-  Local (--local):
-    - No sudo required
-    - Everything in standard PLUS personal machine tools
-    - rec, hidevpn, enc, key, unglitch, cleanup
+  A former "--local" profile added personal-machine-only scripts
+  (rec, hidevpn, enc, key, unglitch, cleanup); these are now archived
+  at archive/local-scripts/ with instructions to source them manually
+  if you want them — see that folder's README.
 
-  Dev (--dev):
-    - Requires sudo
-    - Everything in standard mode plus full dev toolchain
-    - Language servers and Nvim autocompletion
-
-SUPPORTED PLATFORMS:
+SUPPORTED PLATFORMS (Homebrew, identically on every one):
   Fedora        Homebrew
   Debian        Homebrew
-  Ubuntu        apt + GitHub releases
-  Pop!_OS       apt + GitHub releases
-  Arch          pacman + AUR
-  Alpine        apk + cargo
+  Ubuntu        Homebrew (Linuxbrew)
+  Pop!_OS       Homebrew (Linuxbrew)
+  Arch          Homebrew (Linuxbrew)
   macOS         Homebrew
 
 EOF
@@ -585,7 +516,7 @@ _verify_archive_signature() {
         return 0
     fi
 
-    command -v openssl &>/dev/null || { warn "openssl not found — skipping archive verification"; return 0; }
+    command -v openssl &>/dev/null || error "openssl not found — cannot verify archive signature. Install openssl, or pass --skip-verify if you understand the risk."
 
     local sig_url="${BASE_URL}/master.tar.gz.sig"
     local sig_file pubkey_file
@@ -594,8 +525,7 @@ _verify_archive_signature() {
     trap 'rm -f "$sig_file" "$pubkey_file"' RETURN
 
     if ! curl -fsSL --max-time 10 "$sig_url" -o "$sig_file" 2>/dev/null; then
-        warn "Could not fetch archive signature from $sig_url — skipping verification"
-        return 0
+        error "Could not fetch archive signature from $sig_url — cannot verify. Aborting rather than installing unverified."
     fi
 
     _load_pubkey "$pubkey_file"
@@ -612,9 +542,6 @@ _verify_archive_signature() {
 
 # Verifies this script against install.sh.sig fetched from the same base URL.
 verify_signature() {
-    # Skip verification in local/dev mode — only applies to remote installs
-    [ "$LOCAL_MODE" = true ] && return 0
-
     # Homebrew already verifies the download via the formula's SHA256
     if [ "${EPICLI_HOMEBREW:-}" = "1" ]; then
         return 0
@@ -625,10 +552,8 @@ verify_signature() {
         return 0
     fi
 
-    # Skip if openssl is not available (rare; warn and continue)
     if ! command -v openssl &>/dev/null; then
-        warn "openssl not found — skipping signature verification"
-        return 0
+        error "openssl not found — cannot verify install.sh signature. Install openssl, or pass --skip-verify if you understand the risk."
     fi
 
     local sig_url="${BASE_URL}/i.sig"
@@ -648,14 +573,12 @@ verify_signature() {
         cat /proc/self/fd/255 > "$script_path"
         trap 'rm -f "$sig_file" "$pubkey_file" "$script_path"' RETURN
     else
-        warn "Signature verification skipped (piped execution, /proc unavailable)"
-        return 0
+        error "Cannot verify install.sh — piped execution and /proc unavailable, so this script's own bytes can't be read back for verification. Aborting rather than installing unverified."
     fi
 
     # Fetch signature file
     if ! curl -fsSL --max-time 10 "$sig_url" -o "$sig_file" 2>/dev/null; then
-        warn "Could not fetch signature from $sig_url — skipping verification"
-        return 0
+        error "Could not fetch signature from $sig_url — cannot verify. Aborting rather than installing unverified."
     fi
 
     _load_pubkey "$pubkey_file"
@@ -689,26 +612,32 @@ main() {
             cmd_version
             exit 0
             ;;
-        help|-h|--help)
+        help)
             echo "$PROJECT_NAME - dotfiles manager"
             echo ""
             echo "Commands:"
-            echo "  status              Show installed version and profile (default)"
+            echo "  status              Show installed version (default)"
             echo "  check               Check for available updates"
-            echo "  update / up         Update (preserves current profile)"
-            echo "  update --dev        Upgrade to standard+dev profile"
-            echo "  update --local      Upgrade to standard+local profile"
-            echo "  update --standard   Downgrade to standard only"
+            echo "  update / up         Update to latest version"
             echo "  force-update        Force reinstall (ignore version check)"
             echo "  uninstall           Remove $PROJECT_NAME and all symlinks"
             echo "  help                Show this help message"
+            echo ""
+            echo "Run './install.sh --help' for bootstrap flags (--deps-only,"
+            echo "--stow-only, --apps-only, --skip-verify, --version, etc.)"
             exit 0
             ;;
-        version|--version|-v)
+        # -h/--help fall through to parse_args()'s show_help() below, which
+        # documents the bootstrap flags — bare 'help' above is the quick
+        # command reference for an already-installed epicli.
+        version|-v)
             source_libs
             cmd_version
             exit 0
             ;;
+        # Bare --version (no value) also falls through: with a value it's
+        # the bootstrap "install this specific version" flag (parse_args'
+        # REQUESTED_VERSION), so it can't be claimed here unconditionally.
         check)
             source_libs
             cmd_check
@@ -753,10 +682,10 @@ main() {
         link_configs
     elif [ "$DEPS_ONLY" = true ]; then
         install_deps
-        [ "$DEV_MODE" = true ] && setup_dev_tools
+    elif [ "$APPS_ONLY" = true ]; then
+        install_custom_apps
     else
         install_deps
-        [ "$DEV_MODE" = true ] && setup_dev_tools
         link_configs
         post_install
         save_version
@@ -766,4 +695,8 @@ main() {
     fi
 }
 
-main "$@"
+# Only run if executed directly — lets tests `source` this file to call
+# individual functions without triggering the real bootstrap.
+if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
+    main "$@"
+fi

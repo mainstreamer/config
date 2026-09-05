@@ -31,7 +31,7 @@ backup_existing() {
 }
 
 link_configs() {
-    cd "$DOTFILES_DIR"
+    cd "$DOTFILES_DIR" || error "Could not cd to \$DOTFILES_DIR ($DOTFILES_DIR)"
 
     info "Installing config files..."
 
@@ -53,18 +53,8 @@ link_configs() {
     # Link midnight commander config
     link_mc
 
-    # Install custom apps (dev mode only, needs sudo)
-    if [ "$DEV_MODE" = true ]; then
-        install_custom_apps
-    fi
-
-    # Set mode marker for nvim
-    if [ "$DEV_MODE" != true ]; then
-        touch "$HOME/.config/nvim/.standard"
-        ok "Standard mode marker created"
-    else
-        rm -f "$HOME/.config/nvim/.standard"
-    fi
+    # Install custom apps from apps.conf (may need sudo)
+    install_custom_apps
 
     ok "Configs installed"
 }
@@ -87,17 +77,11 @@ link_shell() {
     rm -rf "$HOME/.zshrc.d" 2>/dev/null || true
     rm -rf "$HOME/.shellrc.d" 2>/dev/null || true
     rm -rf "$HOME/.shared.d" 2>/dev/null || true
-    rm -rf "$HOME/.local.d" 2>/dev/null || true
 
     if [ -d "$DOTFILES_DIR/shared" ]; then
         cp -r "$DOTFILES_DIR/shared/shared.d" "$HOME/.shared.d"
         if [ -d "$DOTFILES_DIR/shared/themes" ]; then
             cp -r "$DOTFILES_DIR/shared/themes" "$HOME/.shared.d/themes"
-        fi
-
-        # Local profile: copy personal machine scripts
-        if [ "$LOCAL_MODE" = true ] && [ -d "$DOTFILES_DIR/shared/local.d" ]; then
-            cp -r "$DOTFILES_DIR/shared/local.d" "$HOME/.local.d"
         fi
 
         if [ "$PLATFORM" = "linux" ]; then
@@ -122,7 +106,6 @@ link_shell() {
     if [ "$PLATFORM" = "linux" ]; then
         files_to_check+=("$HOME/.bashrc" "$HOME/.bash_profile")
     fi
-    [ "$LOCAL_MODE" = true ] && files_to_check+=("$HOME/.local.d")
 
     for f in "${files_to_check[@]}"; do
         if [ ! -e "$f" ]; then

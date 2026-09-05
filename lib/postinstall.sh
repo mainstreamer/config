@@ -13,11 +13,7 @@ post_install() {
 
         local sync_ok=false
         for attempt in 1 2 3; do
-            if [ "$DEV_MODE" != true ]; then
-                NVIM_STANDARD=1 nvim --headless "+Lazy! sync" +qa 2>/dev/null && sync_ok=true && break
-            else
-                nvim --headless "+Lazy! sync" +qa 2>/dev/null && sync_ok=true && break
-            fi
+            nvim --headless "+Lazy! sync" +qa 2>/dev/null && sync_ok=true && break
             warn "Plugin sync attempt $attempt failed, retrying..."
             sleep 2
         done
@@ -58,19 +54,6 @@ print_summary() {
     echo "  eza -la      modern ls         lazygit      terminal git UI"
     echo "  bat <file>   syntax highlight  b64 <text>   base64 encode"
     echo ""
-
-    if command -v atuin &>/dev/null; then
-        echo -e "${YELLOW}Atuin installed but disabled.${NC} To enable:"
-        echo "  touch ~/.config/atuin/.enabled"
-        echo "  Then: atuin register / atuin login"
-        echo ""
-    fi
-
-    if [ "$DEV_MODE" != true ]; then
-        echo "Standard mode installed. For full dev environment:"
-        echo "  curl -fsSL https://tldr.icu/i | bash -s -- --dev"
-        echo ""
-    fi
 
     # Try to activate configuration in current session
     local config_loaded=false

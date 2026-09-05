@@ -1,9 +1,8 @@
 # Makefile for epicli management
 # ================================
 #
-# Standard (default):  curl -fsSL https://tldr.icu/i | bash
-# Developer:           curl -fsSL https://tldr.icu/i | bash -s -- --dev
-# Local dev:           make install, make test
+# Install:      curl -fsSL https://tldr.icu/i | bash
+# Local dev:    make install, make test
 
 SHELL := /bin/bash
 DOTFILES_DIR := $(shell pwd)
@@ -18,8 +17,9 @@ else
     PLATFORM := linux
 endif
 
-.PHONY: help install install-remote install-remote-dev install-deps install-links install-apps \
-        backup rollback list-backups test uninstall clean nvim \
+.PHONY: help install install-remote install-deps install-links install-apps \
+        backup rollback list-backups test test-unit test-lint test-integration \
+        uninstall clean \
         starship-preset fonts guake-config \
         bump-patch bump-minor bump-major deploy archive sign
 
@@ -27,7 +27,6 @@ endif
 CYAN := \033[1;36m
 GREEN := \033[1;32m
 YELLOW := \033[1;33m
-MAGENTA := \033[1;35m
 WHITE := \033[1;37m
 DIM := \033[2m
 RESET := \033[0m
@@ -43,8 +42,7 @@ help:
 	@printf "\n"
 	@printf "$(YELLOW)INSTALL:$(RESET) $(GREEN)curl -fsSL https://tldr.icu/i | bash$(RESET)\n"
 	@printf "$(YELLOW)REMOTE$(RESET) $(DIM)(fresh system)$(RESET)\n"
-	@printf "  $(GREEN)make install-remote$(RESET)          Standard mode (no sudo required)\n"
-	@printf "  $(GREEN)make install-remote-dev$(RESET)      Dev mode (requires sudo)\n"
+	@printf "  $(GREEN)make install-remote$(RESET)          Install from GitHub (no sudo required)\n"
 	@printf "\n"
 	@printf "$(YELLOW)LOCAL$(RESET) $(DIM)(development)$(RESET)\n"
 	@printf "  $(GREEN)make install$(RESET)                 Full local install (deps + links)\n"
@@ -52,6 +50,10 @@ help:
 	@printf "  $(GREEN)make install-links$(RESET)           Create symlinks only\n"
 	@printf "  $(GREEN)make install-apps$(RESET)            Install apps from deps/apps.conf\n"
 	@printf "  $(GREEN)make test$(RESET)                    Dry-run, show what would happen\n"
+	@printf "  $(GREEN)make test-lint$(RESET)               shellcheck install.sh + lib/*.sh\n"
+	@printf "  $(GREEN)make test-unit$(RESET)               Run unit tests (tests/run.sh)\n"
+	@printf "  $(GREEN)make test-integration$(RESET)        Run install.sh in a Docker container\n"
+	@printf "  $(DIM)  DISTRO=fedora:latest|debian:latest|ubuntu:latest|archlinux:latest$(RESET)\n"
 	@printf "\n"
 	@printf "$(YELLOW)BACKUP & ROLLBACK$(RESET)\n"
 	@printf "  $(GREEN)make backup$(RESET)                  Create backup of current config\n"
@@ -66,7 +68,6 @@ help:
 	@printf "  $(DIM)                              nerd-font-symbols, pure-preset$(RESET)\n"
 	@printf "\n"
 	@printf "$(YELLOW)UTILITIES$(RESET)\n"
-	@printf "  $(GREEN)make nvim$(RESET)                    Install nvim config only\n"
 	@printf "  $(GREEN)make fonts$(RESET)                   Install Nerd Fonts (Linux)\n"
 	@printf "  $(GREEN)make guake-config$(RESET)            Apply guake config (Linux)\n"
 	@printf "  $(GREEN)make uninstall$(RESET)               Remove all symlinks\n"
@@ -90,59 +91,30 @@ help:
 # REMOTE - Install from GitHub
 # =============================================================================
 install-remote:
-	@echo "Installing from GitHub (standard mode)..."
+	@echo "Installing from GitHub..."
 	curl -fsSL https://tldr.icu/i | bash
-
-install-remote-dev:
-	@echo "Installing from GitHub (dev mode)..."
-	curl -fsSL https://tldr.icu/i | bash -s -- --dev
 
 # =============================================================================
 # LOCAL - Development install
 # =============================================================================
+# --skip-verify: these run the local (possibly uncommitted) working tree,
+# which won't match whatever signature is currently deployed — see
+# docs/INSTALL_FLOW.md's verify_signature() section.
 install: backup
 	@echo "Running local install..."
-	@$(DOTFILES_DIR)/install.sh
+	@$(DOTFILES_DIR)/install.sh --skip-verify
 
 install-deps:
 	@echo "Installing dependencies only..."
-	@$(DOTFILES_DIR)/install.sh --deps-only
+	@$(DOTFILES_DIR)/install.sh --deps-only --skip-verify
 
 install-links: backup
 	@echo "Creating symlinks only..."
-	@$(DOTFILES_DIR)/install.sh --stow-only
+	@$(DOTFILES_DIR)/install.sh --stow-only --skip-verify
 
 install-apps:
 	@echo "Installing apps from deps/apps.conf..."
-	@$(MAKE) _install-apps-$(PLATFORM)
-
-_install-apps-linux:
-	@echo "Installing Linux apps..."
-	@sed -n '/^\[linux\]/,/^\[/p' deps/apps.conf | sed '1d;/^\[/d' | grep -v '^#' | grep -v '^$$' | while read app; do \
-		if command -v $$app &>/dev/null; then \
-			echo "  $$app: already installed"; \
-		else \
-			echo "  Installing $$app..."; \
-			if command -v dnf &>/dev/null; then \
-				sudo dnf install -y $$app 2>/dev/null || true; \
-			elif command -v apt &>/dev/null; then \
-				sudo apt install -y $$app 2>/dev/null || true; \
-			elif command -v pacman &>/dev/null; then \
-				sudo pacman -S --noconfirm $$app 2>/dev/null || true; \
-			fi; \
-		fi; \
-	done
-
-_install-apps-macos:
-	@echo "Installing macOS apps..."
-	@sed -n '/^\[macos\]/,/^\[/p' deps/apps.conf | sed '1d;/^\[/d' | grep -v '^#' | grep -v '^$$' | while read app; do \
-		if brew list $$app &>/dev/null || brew list --cask $$app &>/dev/null; then \
-			echo "  $$app: already installed"; \
-		else \
-			echo "  Installing $$app..."; \
-			brew install --cask $$app 2>/dev/null || brew install $$app 2>/dev/null || true; \
-		fi; \
-	done
+	@$(DOTFILES_DIR)/install.sh --apps-only --skip-verify
 
 # =============================================================================
 # TESTING
@@ -154,18 +126,18 @@ test:
 	@echo "Platform: $(PLATFORM)"
 	@echo "Config dir: $(DOTFILES_DIR)"
 	@echo ""
-	@echo "Symlinks to create:"
-	@echo "  ~/.bashrc -> $(DOTFILES_DIR)/shared/.bashrc"
-	@echo "  ~/.zshrc -> $(DOTFILES_DIR)/shared/.zshrc"
-	@echo "  ~/.shared.d -> $(DOTFILES_DIR)/shared/shared.d"
-	@echo "  ~/.config/nvim -> $(DOTFILES_DIR)/nvim"
-	@echo "  ~/.config/starship.toml -> $(DOTFILES_DIR)/shared/starship.toml"
+	@echo "Configs to install (copied, not symlinked):"
+	@echo "  ~/.bashrc <- $(DOTFILES_DIR)/shared/.bashrc"
+	@echo "  ~/.zshrc <- $(DOTFILES_DIR)/shared/.zshrc"
+	@echo "  ~/.shared.d <- $(DOTFILES_DIR)/shared/shared.d"
+	@echo "  ~/.config/nvim <- $(DOTFILES_DIR)/nvim"
+	@echo "  ~/.config/starship.toml <- $(DOTFILES_DIR)/shared/themes/starship.toml"
 	@echo ""
 	@echo "Current state:"
-	@[ -L ~/.bashrc ] && echo "  ~/.bashrc is a symlink -> $$(readlink ~/.bashrc)" || echo "  ~/.bashrc is a regular file (will be backed up)"
-	@[ -L ~/.config/nvim ] && echo "  ~/.config/nvim is a symlink -> $$(readlink ~/.config/nvim)" || echo "  ~/.config/nvim is a regular dir (will be backed up)"
+	@[ -e ~/.bashrc ] && echo "  ~/.bashrc exists (will be backed up on first install)" || echo "  ~/.bashrc missing (fresh install)"
+	@[ -e ~/.config/nvim ] && echo "  ~/.config/nvim exists (will be backed up on first install)" || echo "  ~/.config/nvim missing (fresh install)"
 	@echo ""
-	@echo "Apps from deps/apps.conf [$(PLATFORM)]:"
+	@echo "Apps from deps/apps.conf [$(PLATFORM)] — see 'make install-apps' to preview/install:"
 	@sed -n '/^\[$(PLATFORM)\]/,/^\[/p' deps/apps.conf 2>/dev/null | sed '1d;/^\[/d' | grep -v '^#' | grep -v '^$$' | head -10 | while read app; do \
 		if command -v $$app &>/dev/null; then \
 			echo "  $$app (installed)"; \
@@ -175,23 +147,45 @@ test:
 	done || echo "  (none configured)"
 	@echo ""
 
+test-unit:
+	@bash tests/run.sh
+
+test-lint:
+	@shellcheck install.sh lib/*.sh
+
+# Run the real installer end-to-end inside a throwaway Docker container.
+# DISTRO picks the image; defaults to Arch since its tool-install
+# mechanism changed the most in the Homebrew-everywhere unification.
+DISTRO ?= archlinux:latest
+
+test-integration:
+	@echo "Running integration test in $(DISTRO)..."
+	@docker run --rm -v "$(DOTFILES_DIR):/repo:z" -w /repo "$(DISTRO)" \
+		bash tests/integration/run.sh
+
 # =============================================================================
 # BACKUP & ROLLBACK
 # =============================================================================
-backup:
-	@mkdir -p $(BACKUP_DIR)
-	@echo "Creating backup at $(BACKUP_DIR)/$(TIMESTAMP)..."
-	@mkdir -p $(BACKUP_DIR)/$(TIMESTAMP)
-	@[ -f ~/.bashrc ] && [ ! -L ~/.bashrc ] && cp ~/.bashrc $(BACKUP_DIR)/$(TIMESTAMP)/ || true
-	@[ -f ~/.zshrc ] && [ ! -L ~/.zshrc ] && cp ~/.zshrc $(BACKUP_DIR)/$(TIMESTAMP)/ || true
-	@[ -d ~/.bashrc.d ] && [ ! -L ~/.bashrc.d ] && cp -r ~/.bashrc.d $(BACKUP_DIR)/$(TIMESTAMP)/ || true
-	@[ -d ~/.zshrc.d ] && [ ! -L ~/.zshrc.d ] && cp -r ~/.zshrc.d $(BACKUP_DIR)/$(TIMESTAMP)/ || true
-	@[ -d ~/.shared.d ] && [ ! -L ~/.shared.d ] && cp -r ~/.shared.d $(BACKUP_DIR)/$(TIMESTAMP)/ || true
-	@[ -d ~/.config/nvim ] && [ ! -L ~/.config/nvim ] && cp -r ~/.config/nvim $(BACKUP_DIR)/$(TIMESTAMP)/ || true
-	@[ -f ~/.config/starship.toml ] && [ ! -L ~/.config/starship.toml ] && cp ~/.config/starship.toml $(BACKUP_DIR)/$(TIMESTAMP)/ || true
-	@echo "Backup complete: $(BACKUP_DIR)/$(TIMESTAMP)"
-	@echo "$(TIMESTAMP)" > $(BACKUP_DIR)/.latest
+# Uses the same "v<version>-<timestamp>" naming as install.sh's own
+# pre-overwrite backups, so both write into one consistent $(BACKUP_DIR).
+BACKUP_NAME = v$(VERSION)-$(TIMESTAMP)
 
+backup:
+	@mkdir -p $(BACKUP_DIR)/$(BACKUP_NAME)
+	@echo "Creating backup at $(BACKUP_DIR)/$(BACKUP_NAME)..."
+	@[ -f ~/.bashrc ] && [ ! -L ~/.bashrc ] && cp ~/.bashrc $(BACKUP_DIR)/$(BACKUP_NAME)/ || true
+	@[ -f ~/.zshrc ] && [ ! -L ~/.zshrc ] && cp ~/.zshrc $(BACKUP_DIR)/$(BACKUP_NAME)/ || true
+	@[ -f ~/.bash_profile ] && [ ! -L ~/.bash_profile ] && cp ~/.bash_profile $(BACKUP_DIR)/$(BACKUP_NAME)/ || true
+	@[ -f ~/.profile ] && [ ! -L ~/.profile ] && cp ~/.profile $(BACKUP_DIR)/$(BACKUP_NAME)/ || true
+	@[ -d ~/.bashrc.d ] && [ ! -L ~/.bashrc.d ] && cp -r ~/.bashrc.d $(BACKUP_DIR)/$(BACKUP_NAME)/ || true
+	@[ -d ~/.zshrc.d ] && [ ! -L ~/.zshrc.d ] && cp -r ~/.zshrc.d $(BACKUP_DIR)/$(BACKUP_NAME)/ || true
+	@[ -d ~/.shared.d ] && [ ! -L ~/.shared.d ] && cp -r ~/.shared.d $(BACKUP_DIR)/$(BACKUP_NAME)/ || true
+	@[ -d ~/.config/nvim ] && [ ! -L ~/.config/nvim ] && cp -r ~/.config/nvim $(BACKUP_DIR)/$(BACKUP_NAME)/ || true
+	@[ -f ~/.config/starship.toml ] && [ ! -L ~/.config/starship.toml ] && cp ~/.config/starship.toml $(BACKUP_DIR)/$(BACKUP_NAME)/ || true
+	@echo "Backup complete: $(BACKUP_DIR)/$(BACKUP_NAME)"
+	@echo "$(BACKUP_NAME)" > $(BACKUP_DIR)/.latest
+
+# Restores exactly the set of files `backup` saves, one-to-one.
 rollback:
 	@if [ -n "$(DATE)" ]; then \
 		RESTORE_DIR="$(BACKUP_DIR)/$(DATE)"; \
@@ -201,10 +195,17 @@ rollback:
 		echo "No backup found. Use 'make list-backups' to see available backups."; \
 		exit 1; \
 	fi; \
+	if [ ! -d "$$RESTORE_DIR" ]; then \
+		echo "Backup not found: $$RESTORE_DIR"; \
+		exit 1; \
+	fi; \
 	echo "Restoring from $$RESTORE_DIR..."; \
 	[ -f "$$RESTORE_DIR/.bashrc" ] && rm -f ~/.bashrc && cp "$$RESTORE_DIR/.bashrc" ~/ && echo "  Restored .bashrc"; \
 	[ -f "$$RESTORE_DIR/.zshrc" ] && rm -f ~/.zshrc && cp "$$RESTORE_DIR/.zshrc" ~/ && echo "  Restored .zshrc"; \
+	[ -f "$$RESTORE_DIR/.bash_profile" ] && rm -f ~/.bash_profile && cp "$$RESTORE_DIR/.bash_profile" ~/ && echo "  Restored .bash_profile"; \
+	[ -f "$$RESTORE_DIR/.profile" ] && rm -f ~/.profile && cp "$$RESTORE_DIR/.profile" ~/ && echo "  Restored .profile"; \
 	[ -d "$$RESTORE_DIR/.bashrc.d" ] && rm -rf ~/.bashrc.d && cp -r "$$RESTORE_DIR/.bashrc.d" ~/ && echo "  Restored .bashrc.d"; \
+	[ -d "$$RESTORE_DIR/.zshrc.d" ] && rm -rf ~/.zshrc.d && cp -r "$$RESTORE_DIR/.zshrc.d" ~/ && echo "  Restored .zshrc.d"; \
 	[ -d "$$RESTORE_DIR/.shared.d" ] && rm -rf ~/.shared.d && cp -r "$$RESTORE_DIR/.shared.d" ~/ && echo "  Restored .shared.d"; \
 	[ -d "$$RESTORE_DIR/nvim" ] && rm -rf ~/.config/nvim && cp -r "$$RESTORE_DIR/nvim" ~/.config/ && echo "  Restored nvim"; \
 	[ -f "$$RESTORE_DIR/starship.toml" ] && rm -f ~/.config/starship.toml && cp "$$RESTORE_DIR/starship.toml" ~/.config/ && echo "  Restored starship.toml"; \
@@ -219,13 +220,9 @@ list-backups:
 # =============================================================================
 # NVIM ONLY
 # =============================================================================
-nvim:
-	@echo "Installing nvim config..."
-	@mkdir -p $(HOME)/.config/nvim.bkp
-	@[ -d $(HOME)/.config/nvim ] && tar -cjf $(HOME)/.config/nvim.bkp/nvim_$(TIMESTAMP).tar.bz2 -C $(HOME)/.config nvim && echo "Backup saved: nvim.bkp/nvim_$(TIMESTAMP).tar.bz2" || true
-	@rm -rf $(HOME)/.config/nvim
-	@ln -sf $(DOTFILES_DIR)/nvim $(HOME)/.config/nvim
-	@echo "nvim config installed (symlinked)"
+# There's no standalone "nvim only" install path — the real installer
+# copies (not symlinks) nvim alongside shell/starship/mc as one step.
+# Use 'make install-links' for the equivalent, correct behavior.
 
 # =============================================================================
 # FONTS (Linux)
@@ -270,16 +267,11 @@ endif
 # =============================================================================
 # UNINSTALL
 # =============================================================================
+# Delegates to the real uninstall flow (lib/cli.sh's cmd_uninstall) —
+# configs are real copied files now, not symlinks, so a plain `rm` here
+# would silently do nothing; cmd_uninstall already handles this correctly.
 uninstall:
-	@echo "Removing symlinks..."
-	@[ -L ~/.bashrc ] && rm ~/.bashrc && echo "  Removed ~/.bashrc" || true
-	@[ -L ~/.zshrc ] && rm ~/.zshrc && echo "  Removed ~/.zshrc" || true
-	@[ -L ~/.shared.d ] && rm ~/.shared.d && echo "  Removed ~/.shared.d" || true
-	@[ -L ~/.shellrc.d ] && rm ~/.shellrc.d && echo "  Removed ~/.shellrc.d" || true
-	@[ -L ~/.bashrc.d ] && rm ~/.bashrc.d && echo "  Removed ~/.bashrc.d" || true
-	@[ -L ~/.config/nvim ] && rm ~/.config/nvim && echo "  Removed ~/.config/nvim" || true
-	@[ -L ~/.config/starship.toml ] && rm ~/.config/starship.toml && echo "  Removed ~/.config/starship.toml" || true
-	@echo "Done. Run 'make rollback' to restore previous config."
+	@$(DOTFILES_DIR)/install.sh uninstall
 
 # =============================================================================
 # STARSHIP PRESET
@@ -288,8 +280,8 @@ PRESET ?= gruvbox-rainbow
 
 starship-preset:
 	@printf "$(CYAN)Installing starship preset: $(YELLOW)$(PRESET)$(RESET)\n"
-	@starship preset $(PRESET) -o $(DOTFILES_DIR)/shared/starship.toml
-	@printf "$(GREEN)Done!$(RESET) Theme applied to shared/starship.toml\n"
+	@starship preset $(PRESET) -o $(DOTFILES_DIR)/shared/themes/starship.toml
+	@printf "$(GREEN)Done!$(RESET) Theme applied to shared/themes/starship.toml (the default theme)\n"
 	@printf "$(DIM)Browse presets: https://starship.rs/presets/$(RESET)\n"
 
 # =============================================================================

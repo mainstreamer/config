@@ -1,0 +1,20 @@
+# Codes disabled repo-wide, each a false positive for this codebase's
+# design rather than a real bug — see docs/TESTING.md for the full list
+# of what CI actually checks.
+#
+# SC2034 - MANIFEST_FILE (and similarly, other globals set in install.sh)
+#          are used in lib/*.sh, which shellcheck doesn't see when
+#          analyzing install.sh in isolation.
+# SC2295 - one intentional case of an unquoted expansion-inside-expansion
+#          in migrate_old_backups(); the pattern match is deliberate.
+# SC2155 - "declare and assign separately" is a style preference; this
+#          codebase consistently uses `local x=$(...)` and nothing here
+#          depends on the masked $? of the declaration itself.
+# SC2317 - shellcheck can't see that error() always exits (it calls
+#          `exit 1`), so the code immediately after an error() call in
+#          early-return checks looks "unreachable" when it isn't.
+# SC1090/SC1091 - lib/*.sh and ~/.bashrc are sourced dynamically by
+#          design (source_libs() loops over lib/*.sh; print_summary()
+#          sources whatever the user's actual ~/.bashrc is) — there's
+#          nothing static to point shellcheck at.
+disable=SC2034,SC2295,SC2155,SC2317,SC1090,SC1091
