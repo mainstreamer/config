@@ -1,5 +1,6 @@
 # .bashrc - Linux entry point
-# Sources shared scripts from ~/.shared.d/
+# Sources shared scripts from ~/.shared.d/ (common PATH/env setup lives
+# in shared.d/00-paths, shared between bash and zsh)
 
 # Fix TERM for starship and other tools (common issue in some terminals)
 if [ "$TERM" = "dumb" ] || [ -z "$TERM" ]; then
@@ -22,34 +23,6 @@ export PATH="$HOME/.npm-global/bin:$PATH"
 
 # Environment
 export SHELL_TYPE="bash"
-# Ensure .local/bin is in PATH (critical for CLI tools)
-if [[ ":$PATH:" != *":$HOME/.local/bin:"* ]]; then
-    export PATH="$HOME/.local/bin:$PATH"
-fi
-export PATH="$HOME/bin:$PATH"
-export PATH="$PATH:$HOME/.cargo/bin"
-
-# Cargo
-[ -f "$HOME/.cargo/env" ] && . "$HOME/.cargo/env"
-
-# Dev-mode paths (only if installed)
-[ -d "$HOME/go/bin" ] && export PATH="$PATH:$HOME/go/bin"
-[ -d "$HOME/.config/composer/vendor/bin" ] && export PATH="$PATH:$HOME/.config/composer/vendor/bin"
-[ -d "$HOME/.composer/vendor/bin" ] && export PATH="$PATH:$HOME/.composer/vendor/bin"
-
-# Linuxbrew (Homebrew on Linux)
-if [ -d "/home/linuxbrew/.linuxbrew/bin" ]; then
-    export PATH="/home/linuxbrew/.linuxbrew/bin:/home/linuxbrew/.linuxbrew/sbin:$PATH"
-fi
-if [ -d "$HOME/.linuxbrew/bin" ]; then
-    export PATH="$HOME/.linuxbrew/bin:$HOME/.linuxbrew/sbin:$PATH"
-fi
-
-# Homebrew performance settings
-if command -v brew &>/dev/null; then
-    export HOMEBREW_NO_AUTO_UPDATE=1
-    export HOMEBREW_INSTALL_FROM_API=1
-fi
 
 # Bash history (infinite, deduplicated, shared across sessions)
 shopt -s histappend
@@ -71,29 +44,11 @@ if [[ $- == *i* ]]; then
     bind 'set mark-symlinked-directories on'
 fi
 
-# Source all scripts from shared.d
-if [ -d ~/.shared.d ]; then
-    for rc in ~/.shared.d/*; do
-        [ -f "$rc" ] && [[ "$rc" != *.archived ]] && [[ "$rc" != *.lst ]] && . "$rc"
-    done
-    unset rc
-else
-    # Fallback: try to source from the original location if symlink is broken
-    if [ -d "$HOME/.epicli/shared/shared.d" ]; then
-        for rc in "$HOME/.epicli/shared/shared.d"/*; do
-            [ -f "$rc" ] && [[ "$rc" != *.archived ]] && [[ "$rc" != *.lst ]] && . "$rc"
-        done
-        unset rc
-    fi
-fi
-
-# Local profile extras (installed with --local)
-if [ -d ~/.local.d ]; then
-    for rc in ~/.local.d/*; do
-        [ -f "$rc" ] && [[ "$rc" != *.archived ]] && [[ "$rc" != *.lst ]] && . "$rc"
-    done
-    unset rc
-fi
+# Load everything in ~/.shared.d (00-paths first)
+for rc in ~/.shared.d/*; do
+    [ -f "$rc" ] && . "$rc"
+done
+unset rc
 
 # Starship prompt
 if command -v starship &>/dev/null; then

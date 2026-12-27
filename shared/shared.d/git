@@ -1,5 +1,281 @@
-#!/bin/sh
-# Git enhancements: delta (fancy diffs), lazygit
+# Git aliases (oh-my-zsh style), diff helpers and pickers. Cheatsheet: githelp
+
+# Git shortcuts (oh-my-zsh compatible)
+alias g='git'
+
+# Status
+alias gs='git status'
+alias gss='git status --short'
+
+# Add
+alias ga='git add'
+alias gaa='git add --all'
+alias gapa='git add --patch'
+
+# Commit
+alias gc='git commit --verbose'
+alias gc!='git commit --verbose --amend'
+alias gca='git commit --verbose --all'
+alias gca!='git commit --verbose --all --amend'
+gcam() {
+    local branch ticket msg
+    branch=$(git branch --show-current 2>/dev/null)
+    # Auto-prefix ticket if branch is named like ABC-123 or ABC-123-description.
+    # Use sed instead of BASH_REMATCH — works in both bash and zsh.
+    ticket=$(echo "$branch" | sed -En 's/^([A-Z]+-[0-9]+).*/\1/p')
+    if [[ -n "$ticket" ]]; then
+        msg="${ticket}: $*"
+    else
+        msg="$*"
+    fi
+    git add -A && git commit -m "$msg"
+}
+alias gcmsg='git commit --message'
+alias gcn!='git commit --verbose --no-edit --amend'
+
+# Branch
+alias gbr='git branch'
+alias gba='git branch --all'
+# gbd: delete branch — fzf picker if no arg given (safe, merged only)
+gbd() {
+    if [ -n "$1" ]; then
+        git branch --delete "$@"
+        return
+    fi
+    local branches
+    branches=$(git branch --format='%(refname:short)' | grep -v "^$(git branch --show-current)$" | \
+        fzf --multi --preview 'git log --oneline --color=always -10 {}' \
+            --preview-window=right:50% \
+            --header='gbd: select branches to delete (Tab=multi) — safe, merged only')
+    [ -z "$branches" ] && return 0
+    echo "$branches" | xargs git branch --delete
+}
+
+# gbD: force-delete branch — fzf picker if no arg given
+gbD() {
+    if [ -n "$1" ]; then
+        git branch --delete --force "$@"
+        return
+    fi
+    local branches
+    branches=$(git branch --format='%(refname:short)' | grep -v "^$(git branch --show-current)$" | \
+        fzf --multi --preview 'git log --oneline --color=always -10 {}' \
+            --preview-window=right:50% \
+            --header='gbD: select branches to FORCE DELETE (Tab=multi) — unmerged allowed!')
+    [ -z "$branches" ] && return 0
+    echo "$branches" | xargs git branch --delete --force
+}
+
+# Switch
+alias gsw='git switch'
+alias gswc='git switch --create'
+
+# Push / Pull / Fetch
+alias gp='git push origin $(git branch --show-current)'
+alias gpf='git push --force-with-lease origin $(git branch --show-current)'
+alias gpsup='git push --set-upstream origin $(git branch --show-current)'
+alias gl='git pull'
+alias gf='git fetch'
+
+# _git_diff_or_msg: run git diff, show paged output or "no changes" message
+_git_diff_or_msg() {
+    local label="$1"; shift
+    local out
+    out=$(git diff "$@" 2>&1)
+    if [ -z "$out" ]; then
+        echo "  no changes ($label)"
+    else
+        echo "$out" | ${GIT_PAGER:-${PAGER:-less}}
+    fi
+}
+
+# _git_stat_colored: run git diff --stat, colorise added/removed counts, page if long
+_git_stat_colored() {
+    local label="$1"; shift
+    local out
+    out=$(git diff --stat "$@" 2>&1)
+    if [ -z "$out" ]; then
+        echo "  no changes ($label)"
+        return
+    fi
+    # Highlight: +N green, -N red, summary line yellow
+    local colored
+    colored=$(echo "$out" | \
+        sed 's/\([0-9][0-9]*\) insertion/\x1b[32m\1 insertion\x1b[0m/g' | \
+        sed 's/\([0-9][0-9]*\) deletion/\x1b[31m\1 deletion\x1b[0m/g' | \
+        sed 's/+/\x1b[32m+\x1b[0m/g' | \
+        sed 's/-/\x1b[31m-\x1b[0m/g')
+    # Page only if more than half a screen
+    local lines
+    lines=$(echo "$out" | wc -l)
+    if [ "$lines" -gt 20 ]; then
+        echo "$colored" | less -R
+    else
+        echo "$colored"
+    fi
+}
+
+# _fzf_pick_commit: fzf commit picker, returns hash
+_fzf_pick_commit() {
+    git log --oneline --color=always | \
+        fzf --ansi --no-sort \
+            --preview 'git show --stat --color=always {1}' \
+            --header "${1:-Select commit}" | \
+        awk '{print $1}'
+}
+
+# Diff
+gd()    { _git_diff_or_msg "working tree" "$@"; }
+gdh()   { _git_diff_or_msg "vs HEAD" HEAD "$@"; }
+gdhf()  { _git_stat_colored "vs HEAD" HEAD "$@"; }
+gds()   { _git_diff_or_msg "staged" --staged "$@"; }
+
+# gdm: diff current branch vs main (or master)
+gdm() {
+    local base
+    base=$(git rev-parse --verify main &>/dev/null && echo main || echo master)
+    _git_diff_or_msg "vs $base" "$base"...HEAD
+}
+
+# gdmf: colored file summary of current branch vs main
+gdmf() {
+    local base
+    base=$(git rev-parse --verify main &>/dev/null && echo main || echo master)
+    _git_stat_colored "vs $base" "$base"...HEAD
+}
+
+# gdl: diff vs last commit (HEAD~1) or HEAD~N
+gdl() {
+    local n="${1:-1}"
+    _git_diff_or_msg "vs HEAD~$n" "HEAD~$n"
+}
+
+# gdlf: colored file summary vs last commit (HEAD~1) or HEAD~N
+gdlf() {
+    local n="${1:-1}"
+    _git_stat_colored "vs HEAD~$n" "HEAD~$n"
+}
+
+# gdc: diff vs a specific commit — fzf picker if no arg given
+gdc() {
+    local commit="${1:-$(_fzf_pick_commit 'Select commit to diff against')}"
+    [ -z "$commit" ] && return 0
+    _git_diff_or_msg "vs $commit" "$commit"
+}
+
+# gdcf: colored file summary vs a specific commit — fzf picker if no arg given
+gdcf() {
+    local commit="${1:-$(_fzf_pick_commit 'Select commit for summary')}"
+    [ -z "$commit" ] && return 0
+    _git_stat_colored "vs $commit" "$commit"
+}
+
+# Merge
+alias gm='git merge'
+alias gma='git merge --abort'
+
+# Rebase
+alias grb='git rebase'
+alias grbc='git rebase --continue'
+alias grba='git rebase --abort'
+alias grbs='git rebase --skip'
+
+# gri: interactive rebase (defaults to last 2 commits)
+gri() { git rebase -i "HEAD~${1:-2}"; }
+
+# Reset / Restore
+alias grh='git reset'
+alias grhh='git reset --hard'
+alias grs='git restore'
+alias grss='git restore --staged'
+
+# Stash
+alias gsta='git stash push'
+alias gstp='git stash pop'
+alias gstaa='git stash apply'
+alias gstd='git stash drop'
+alias gstl='git stash list'
+
+# Log
+alias glog='git log --graph --decorate --format="%C(bold blue)%h%C(reset) %C(green)%ad%C(reset) %s%C(auto)%d%C(reset)" --date=format:"%d %b %Y"'
+alias glg='git log --stat'
+alias gsh='git show'
+
+# Cherry-pick
+alias gcp='git cherry-pick'
+alias gcpa='git cherry-pick --abort'
+alias gcpc='git cherry-pick --continue'
+
+# Remote
+alias gr='git remote'
+alias grv='git remote --verbose'
+
+# Tags
+alias gt='git tag'
+alias gts='git tag --sign'
+
+# gitgraph: pretty branch graph with colors and dates
+alias gitgraph='git log --graph --all --decorate --oneline --color=always --format="%C(bold blue)%h%C(reset) %C(bold green)(%ar)%C(reset) %s %C(dim white)- %an%C(reset)%C(auto)%d%C(reset)"'
+
+# Interactive pickers (need fzf)
+if command -v fzf &>/dev/null; then
+    # gb: interactive git branch picker with preview
+    gb() {
+        local branch target
+        branch=$(git branch --all --sort=-committerdate --format='%(refname:short)' 2>/dev/null | \
+            grep -v 'HEAD' | \
+            fzf --preview 'git log --oneline --graph --color=always -20 {1}' \
+                --preview-window=right:50% \
+                --header='Select branch (Enter=checkout)')
+        [ -z "$branch" ] && return 0
+        # Resolve remote refs: origin/foo -> foo (local), remotes/origin/foo -> foo
+        target="${branch#remotes/}"
+        target="${target#origin/}"
+        if git show-ref --verify --quiet "refs/heads/$target"; then
+            git checkout "$target"
+        else
+            git checkout -b "$target" "$branch"
+        fi
+    }
+
+    # gitlog: interactive commit browser with diff preview
+    # Enter = show commit, Alt+Enter = paste hash to command line
+    gitlog() {
+        local out key hash
+        out=$(git log --oneline --graph --color=always | \
+            fzf --ansi --no-sort --reverse \
+                --preview 'echo {} | grep -o "[a-f0-9]\{7,\}" | head -1 | xargs git show --color=always' \
+                --preview-window=right:60% \
+                --expect=alt-enter \
+                --header='Enter=show | Alt+Enter=copy hash')
+        key=$(echo "$out" | head -1)
+        hash=$(echo "$out" | tail -1 | grep -o '[a-f0-9]\{7,\}' | head -1)
+        [ -z "$hash" ] && return
+        if [ "$key" = "alt-enter" ]; then
+            # Paste hash into command line via readline
+            if [ -n "$BASH_VERSION" ]; then
+                bind '"\e[0n": "'"$hash"'"'; printf '\e[5n'
+            elif [ -n "$ZSH_VERSION" ]; then
+                print -z "$hash"
+            fi
+        else
+            git show "$hash"
+        fi
+    }
+
+    # gitdiff: interactive file diff picker showing changes against HEAD
+    # Pick any modified/staged file and see its delta diff
+    gitdiff() {
+        local file
+        file=$(git diff --name-only HEAD | \
+            fzf --preview 'git diff --color=always HEAD -- {} 2>/dev/null || echo "No changes"' \
+                --preview-window=right:70% \
+                --header='Select file to view diff against HEAD (Enter=view | Esc=exit)')
+        if [ -n "$file" ]; then
+            git diff HEAD -- "$file"
+        fi
+    }
+fi
 
 # delta: syntax-highlighted side-by-side diffs for all git commands
 if command -v delta &>/dev/null; then

@@ -6,14 +6,11 @@ if [ -f ~/.bashrc ]; then
 fi
 
 # Special handling for SSH sessions on Debian/Ubuntu
-# These systems often don't create interactive shells for SSH
+# These systems often don't create interactive shells for SSH.
+# .bashrc is already sourced above — just force interactive behavior,
+# don't re-source it (that would re-run the entire shared.d directory twice).
 if [[ -n "$SSH_CONNECTION" ]] && [[ "$-" != *i* ]]; then
-    # Force interactive behavior for SSH
     export PS1='\$ '
-    # Re-source bashrc to ensure aliases are loaded
-    if [ -f ~/.bashrc ]; then
-        . ~/.bashrc
-    fi
 fi
 
 # User specific environment and startup programs

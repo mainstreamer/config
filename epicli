@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+#
+# epicli command line. Run `epicli help` for usage.
+# The work happens in lib/: commands.sh -> packages.sh + configs.sh.
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "$ROOT/lib/common.sh"
+source "$ROOT/lib/packages.sh"
+source "$ROOT/lib/configs.sh"
+source "$ROOT/lib/commands.sh"
+
+case "${1:-}" in
+    "")             cmd_default ;;
+    status|version) cmd_status ;;
+    check)          cmd_check ;;
+    update|up)      cmd_update ;;
+    install)        cmd_install ;;
+    uninstall)      cmd_uninstall ;;
+    help|-h|--help) cmd_help ;;
+    *)              die "unknown command '$1' (try: epicli help)" ;;
+esac

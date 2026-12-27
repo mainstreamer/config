@@ -62,7 +62,7 @@ jobs:
 
           cat > Formula/epicli.rb << 'FORMULA'
           class Epicli < Formula
-            desc "Shell environment manager — shortcuts, configs, and dev tools"
+            desc "One-command shell setup: tools, shortcuts and prompt"
             homepage "https://github.com/mainstreamer/config"
             url "URL_PLACEHOLDER"
             sha256 "SHA_PLACEHOLDER"
@@ -73,14 +73,13 @@ jobs:
               (bin/"epicli").write <<~EOS
                 #!/usr/bin/env bash
                 export EPICLI_HOMEBREW=1
-                export DOTFILES_TARGET="#{libexec}"
-                exec bash "#{libexec}/install.sh" "$@"
+                exec bash "#{libexec}/epicli" "$@"
               EOS
             end
 
             def caveats
               <<~EOS
-                Run 'epicli' to complete setup (install deps, create symlinks).
+                Run 'epicli' to complete setup (installs tools and shell config).
                 Run 'epicli help' for available commands.
               EOS
             end

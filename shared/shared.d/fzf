@@ -1,12 +1,42 @@
-#!/bin/sh
 # fzf: key-bindings, completion, and custom helpers
 # Shortcuts: Ctrl+T (file paste), Ctrl+R (history), Alt+C (cd), Alt+O (open file), Alt+F (files+folders)
 # macOS: Option+C/O work too (sends ç/ø); Esc+c / Esc+o as universal fallback
 
 command -v fzf &>/dev/null || return 0
 
+# fo: fuzzy-open file in editor (with bat preview)
+fo() {
+    local file
+    file=$(fzf --preview 'bat --color=always --style=numbers --line-range=:500 {} 2>/dev/null || head -500 {}')
+    [ -n "$file" ] && ${EDITOR:-nano} "$file"
+}
+
+# fcd / fj: fuzzy-cd into directory
+fcd() {
+    local dir
+    if command -v fd &>/dev/null; then
+        dir=$(fd --type d --hidden --follow --exclude .git 2>/dev/null | fzf --preview 'eza --tree --icons --level=1 {} 2>/dev/null || ls {}')
+    else
+        dir=$(find . -type d -not -path '*/\.*' 2>/dev/null | fzf --preview 'eza --tree --icons --level=1 {} 2>/dev/null || ls {}')
+    fi
+    [ -n "$dir" ] && cd "$dir"
+}
+alias fj='fcd'
+
+# fkill: fuzzy process killer
+fkill() {
+    local pid
+    pid=$(ps -ef | sed 1d | fzf --multi --header='Select process(es) to kill (Tab=multi-select)' \
+        --preview 'echo {}' --preview-window=up:1) || return
+    echo "$pid" | awk '{print $2}' | xargs kill "${1:--15}"
+}
+
 # Key bindings only work in interactive shells — skip otherwise
 [[ $- != *i* ]] && return 0
+
+# Computed once — the Alt+C/O/F widgets below each need it for their
+# macOS-specific keybinding (Option key sends a different byte sequence).
+[[ "$(uname -s)" == "Darwin" ]] && IS_MACOS=1 || IS_MACOS=0
 
 # Appearance: bottom panel with border, nord-inspired colors
 export FZF_DEFAULT_OPTS="--height 40% --layout=reverse --border --inline-info \
@@ -33,6 +63,28 @@ _fzf_search_roots() {
             echo .
             ;;
     esac
+}
+
+# _fzf_build_search_cmd <files|dirs|all> <roots> — echoes an fd/find
+# command string for the given search roots, preferring fd (respects
+# .gitignore). The one piece of widget logic that's identical across all
+# three widgets below and both shells, so it's factored out once here
+# instead of repeated six times.
+_fzf_build_search_cmd() {
+    local kind="$1" roots="$2" type_flag=""
+    case "$kind" in
+        files) type_flag="--type f" ;;
+        dirs)  type_flag="--type d" ;;
+    esac
+    if command -v fd &>/dev/null; then
+        echo "fd $type_flag --hidden --follow --exclude .git --exclude proc --exclude sys . $roots"
+    else
+        case "$kind" in
+            files) echo "command find -L $roots -mindepth 1 -type f -not -path '*/\.*' 2>/dev/null" ;;
+            dirs)  echo "command find -L $roots -mindepth 1 -type d -not -path '*/\.*' 2>/dev/null" ;;
+            all)   echo "command find -L $roots -mindepth 1 -not -path '*/\.*' 2>/dev/null" ;;
+        esac
+    fi
 }
 
 # Preview: bat for files, eza/ls for directories
@@ -93,11 +145,7 @@ case "${SHELL_TYPE:-${SHELL##*/}}" in
         __fzf_cd_clean__() {
             local cmd dir roots
             roots=$(_fzf_search_roots)
-            if command -v fd &>/dev/null; then
-                cmd="fd --type d --hidden --follow --exclude .git --exclude proc --exclude sys . $roots"
-            else
-                cmd="command find -L $roots -mindepth 1 -type d -not -path '*/\.*' 2>/dev/null"
-            fi
+            cmd=$(_fzf_build_search_cmd dirs "$roots")
             dir=$(eval "$cmd" | FZF_DEFAULT_OPTS="$FZF_DEFAULT_OPTS $FZF_ALT_C_OPTS" fzf +m)
             if [[ -n "$dir" ]]; then
                 READLINE_LINE="cd -- ${dir@Q}"
@@ -106,17 +154,13 @@ case "${SHELL_TYPE:-${SHELL##*/}}" in
         }
         bind -x '"\ec": __fzf_cd_clean__'
         # macOS: Option+C sends 'ç' instead of \ec
-        [[ "$(uname -s)" == "Darwin" ]] && bind -x '"ç": __fzf_cd_clean__'
+        [ "$IS_MACOS" = 1 ] && bind -x '"ç": __fzf_cd_clean__'
 
         # Alt+O: fuzzy open file — Enter=edit in $EDITOR, Alt+Enter=preview
         __fzf_open_file__() {
             local cmd out key file roots
             roots=$(_fzf_search_roots)
-            if command -v fd &>/dev/null; then
-                cmd="fd --type f --hidden --follow --exclude .git --exclude proc --exclude sys . $roots"
-            else
-                cmd="command find -L $roots -mindepth 1 -type f -not -path '*/\.*' 2>/dev/null"
-            fi
+            cmd=$(_fzf_build_search_cmd files "$roots")
             out=$(eval "$cmd" | FZF_DEFAULT_OPTS="$FZF_DEFAULT_OPTS" fzf \
                 --preview 'bat --color=always --style=numbers --line-range=:300 {} 2>/dev/null || xxd {} | head -300' \
                 --expect=alt-enter \
@@ -131,22 +175,18 @@ case "${SHELL_TYPE:-${SHELL##*/}}" in
                     xxd "$file" | less
                 fi
             else
-                nvim "$file"
+                ${EDITOR:-nano} "$file"
             fi
         }
         bind -x '"\eo": __fzf_open_file__'
         # macOS: Option+O sends 'ø' instead of \eo
-        [[ "$(uname -s)" == "Darwin" ]] && bind -x '"ø": __fzf_open_file__'
+        [ "$IS_MACOS" = 1 ] && bind -x '"ø": __fzf_open_file__'
 
         # Alt+F: fuzzy files+folders combined — files open in editor, dirs cd into
         __fzf_find_all__() {
             local fd_cmd entry roots
             roots=$(_fzf_search_roots)
-            if command -v fd &>/dev/null; then
-                fd_cmd="fd --hidden --follow --exclude .git --exclude proc --exclude sys . $roots"
-            else
-                fd_cmd="command find -L $roots -mindepth 1 -not -path '*/\.*' 2>/dev/null"
-            fi
+            fd_cmd=$(_fzf_build_search_cmd all "$roots")
             entry=$(eval "$fd_cmd" | FZF_DEFAULT_OPTS="$FZF_DEFAULT_OPTS" fzf \
                 --preview '
                     if [ -d {} ]; then
@@ -167,18 +207,14 @@ case "${SHELL_TYPE:-${SHELL##*/}}" in
         }
         bind -x '"\ef": __fzf_find_all__'
         # macOS: Option+F sends 'ƒ'
-        [[ "$(uname -s)" == "Darwin" ]] && bind -x '"ƒ": __fzf_find_all__'
+        [ "$IS_MACOS" = 1 ] && bind -x '"ƒ": __fzf_find_all__'
         ;;
     zsh)
         # Alt+C: fuzzy cd — places "cd <dir>" on command line, Enter to execute
         fzf-cd-clean-widget() {
             local cmd dir roots
             roots=$(_fzf_search_roots)
-            if command -v fd &>/dev/null; then
-                cmd="fd --type d --hidden --follow --exclude .git --exclude proc --exclude sys . $roots"
-            else
-                cmd="command find -L $roots -mindepth 1 -type d -not -path '*/\.*' 2>/dev/null"
-            fi
+            cmd=$(_fzf_build_search_cmd dirs "$roots")
             dir=$(eval "$cmd" | FZF_DEFAULT_OPTS="$FZF_DEFAULT_OPTS $FZF_ALT_C_OPTS" fzf +m)
             if [[ -n "$dir" ]]; then
                 BUFFER="cd -- ${(q)dir}"
@@ -189,17 +225,13 @@ case "${SHELL_TYPE:-${SHELL##*/}}" in
         zle -N fzf-cd-clean-widget
         bindkey '\ec' fzf-cd-clean-widget
         # macOS: Alt+C sends 'ç'
-        [[ "$(uname -s)" == "Darwin" ]] && bindkey 'ç' fzf-cd-clean-widget 2>/dev/null
+        [ "$IS_MACOS" = 1 ] && bindkey 'ç' fzf-cd-clean-widget 2>/dev/null
 
         # Alt+O: fuzzy open file — Enter=edit in $EDITOR, Alt+Enter=preview
         fzf-open-file-widget() {
             local cmd out key file roots
             roots=$(_fzf_search_roots)
-            if command -v fd &>/dev/null; then
-                cmd="fd --type f --hidden --follow --exclude .git --exclude proc --exclude sys . $roots"
-            else
-                cmd="command find -L $roots -mindepth 1 -type f -not -path '*/\.*' 2>/dev/null"
-            fi
+            cmd=$(_fzf_build_search_cmd files "$roots")
             out=$(eval "$cmd" | FZF_DEFAULT_OPTS="$FZF_DEFAULT_OPTS" fzf \
                 --preview 'bat --color=always --style=numbers --line-range=:300 {} 2>/dev/null || xxd {} | head -300' \
                 --expect=alt-enter \
@@ -214,7 +246,7 @@ case "${SHELL_TYPE:-${SHELL##*/}}" in
                         xxd "$file" | less
                     fi
                 else
-                    nvim "$file"
+                    ${EDITOR:-nano} "$file"
                 fi
             fi
             zle reset-prompt
@@ -222,17 +254,13 @@ case "${SHELL_TYPE:-${SHELL##*/}}" in
         zle -N fzf-open-file-widget
         bindkey '\eo' fzf-open-file-widget
         # macOS: Option+O sends 'ø'
-        [[ "$(uname -s)" == "Darwin" ]] && bindkey 'ø' fzf-open-file-widget 2>/dev/null
+        [ "$IS_MACOS" = 1 ] && bindkey 'ø' fzf-open-file-widget 2>/dev/null
 
         # Alt+F: fuzzy files+folders combined — files open in editor, dirs cd into
         fzf-find-all-widget() {
             local fd_cmd entry roots
             roots=$(_fzf_search_roots)
-            if command -v fd &>/dev/null; then
-                fd_cmd="fd --hidden --follow --exclude .git --exclude proc --exclude sys . $roots"
-            else
-                fd_cmd="command find -L $roots -mindepth 1 -not -path '*/\.*' 2>/dev/null"
-            fi
+            fd_cmd=$(_fzf_build_search_cmd all "$roots")
             entry=$(eval "$fd_cmd" | FZF_DEFAULT_OPTS="$FZF_DEFAULT_OPTS" fzf \
                 --preview '
                     if [ -d {} ]; then
@@ -256,6 +284,6 @@ case "${SHELL_TYPE:-${SHELL##*/}}" in
         zle -N fzf-find-all-widget
         bindkey '\ef' fzf-find-all-widget
         # macOS: Option+F sends 'ƒ'
-        [[ "$(uname -s)" == "Darwin" ]] && bindkey 'ƒ' fzf-find-all-widget 2>/dev/null
+        [ "$IS_MACOS" = 1 ] && bindkey 'ƒ' fzf-find-all-widget 2>/dev/null
         ;;
 esac

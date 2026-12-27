@@ -1,44 +1,27 @@
 #!/usr/bin/env bash
-# Unit test runner — sources install.sh + lib/*.sh (no side effects since
-# main() is guarded to only run when install.sh is executed directly),
-# then runs every tests/unit/test_*.sh file in isolation.
+# Runs every test_* function in tests/unit/test_*.sh.
+# Each test gets its own shell and an empty $HOME; it passes if it returns 0.
 set -u
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+export ROOT
+passed=0 failed=0
 
-REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-export EPICLI_FIXTURES="$REPO_ROOT/tests/fixtures"
-
-cd "$REPO_ROOT" || exit 1
-
-TOTAL_RUN=0
-TOTAL_FAILED=0
-
-for test_file in tests/unit/test_*.sh; do
-    echo "=== $test_file ==="
-
-    # Fresh subshell per file: sourcing install.sh/lib set globals and
-    # functions that shouldn't leak between test files.
-    (
-        source "$REPO_ROOT/install.sh"
-        for lib in "$REPO_ROOT"/lib/*.sh; do
-            source "$lib"
-        done
-        # install.sh sets -e; tests routinely exercise nonzero return
-        # codes as part of assertions, which must not abort the runner.
-        set +e
-        source "$REPO_ROOT/tests/unit/_helper.sh"
-        source "$REPO_ROOT/$test_file"
-
-        echo "$TESTS_RUN $TESTS_FAILED" > "$REPO_ROOT/tests/.result.$$"
-    )
-    read -r file_run file_failed < "$REPO_ROOT/tests/.result.$$"
-    rm -f "$REPO_ROOT/tests/.result.$$"
-
-    TOTAL_RUN=$((TOTAL_RUN + file_run))
-    TOTAL_FAILED=$((TOTAL_FAILED + file_failed))
-    echo ""
+for file in "$ROOT"/tests/unit/test_*.sh; do
+    basename "$file"
+    while read -r name; do
+        sandbox="$(mktemp -d)"
+        # shellcheck disable=SC2016
+        if output="$(HOME="$sandbox" bash -c '
+                source "$ROOT/tests/unit/helpers.sh"; source "$1"; set -e; "$2"
+            ' _ "$file" "$name" 2>&1 </dev/null)"; then
+            echo "  ok    $name"; passed=$((passed + 1))
+        else
+            echo "  FAIL  $name"; failed=$((failed + 1))
+            printf '%s\n' "$output"
+        fi
+        rm -rf "$sandbox"
+    done < <(sed -nE 's/^(test_[a-z0-9_]+)\(\).*/\1/p' "$file")
 done
 
-echo "================================"
-echo "Ran $TOTAL_RUN assertions, $TOTAL_FAILED failed"
-
-[ "$TOTAL_FAILED" -eq 0 ]
+echo "$passed passed, $failed failed"
+[ "$failed" -eq 0 ]

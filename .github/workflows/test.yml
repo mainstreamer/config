@@ -2,46 +2,38 @@ name: Test
 
 on:
   push:
+    branches: [master]
   pull_request:
 
 jobs:
-  shellcheck:
+  lint:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: shellcheck install.sh + lib/*.sh
-        run: shellcheck install.sh lib/*.sh
+      - run: make lint
 
-  unit-tests:
+  unit:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Run unit tests
-        run: bash tests/run.sh
+      - run: make unit
 
-  integration:
-    needs: [shellcheck, unit-tests]
+  # Real install in a clean container per distro, same command as locally.
+  linux:
+    needs: [lint, unit]
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        image: [fedora:latest, debian:latest, ubuntu:latest, archlinux:latest]
-    container:
-      image: ${{ matrix.image }}
+        distro: [fedora, debian, ubuntu, archlinux]
     steps:
-      - name: Install git (needed by actions/checkout inside minimal images)
-        run: |
-          if command -v dnf &>/dev/null; then dnf install -y git sudo; fi
-          if command -v apt-get &>/dev/null; then apt-get update && apt-get install -y git sudo; fi
-          if command -v pacman &>/dev/null; then pacman -Sy --noconfirm git sudo; fi
       - uses: actions/checkout@v4
-      - name: Run install.sh and verify the tool list
-        run: bash tests/integration/run.sh
+      - run: make test-integration DISTRO=${{ matrix.distro }}:latest
 
-  integration-macos:
-    needs: [shellcheck, unit-tests]
+  # Docker cannot run macOS, so this installs directly on GitHub's Mac.
+  macos:
+    needs: [lint, unit]
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Run install.sh and verify the tool list
-        run: bash tests/integration/run.sh
+      - run: bash tests/integration/run.sh
