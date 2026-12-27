@@ -1,6 +1,5 @@
-# .zshrc - macOS entry point
-# Sources shared scripts from ~/.shared.d/ (common PATH/env setup lives
-# in shared.d/00-paths, shared between bash and zsh)
+# epicli's zsh setup, loaded by one line in ~/.zshrc.
+# Your own settings belong in ~/.zshrc: this file is replaced on every update.
 
 # Homebrew completions
 if type brew &>/dev/null; then
@@ -10,7 +9,6 @@ fi
 autoload -Uz compinit && compinit
 autoload -Uz promptinit && promptinit
 
-# Environment
 export SHELL_TYPE="zsh"
 
 # FZF

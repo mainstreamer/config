@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Loaded before each test: epicli's functions plus a few assertions.
-for lib in common packages configs commands; do
+for lib in common packages configs conflicts commands; do
     source "$ROOT/lib/$lib.sh"
 done
 

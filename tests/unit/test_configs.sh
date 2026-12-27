@@ -1,14 +1,39 @@
 #!/usr/bin/env bash
 
 test_changed_files_are_saved_before_replacing() {
-    PLATFORM=linux
-    echo "my own settings" > "$HOME/.bashrc"
+    mkdir -p "$HOME/.config/mc" && echo "my own settings" > "$HOME/.config/mc/ini"
     install_configs
-    cmp "$ROOT/shared/.bashrc" "$HOME/.bashrc"
-    [ -f "$HOME/.shared.d/aliases" ]
+    cmp "$ROOT/settings/mc/ini" "$HOME/.config/mc/ini"
     [ -f "$HOME/.shared.d/themes/starship.toml" ]
-    [ -f "$HOME/.config/mc/ini" ]
-    equals "my own settings" "$(cat "$HOME"/.epicli-backups/*/.bashrc)"
+    equals "my own settings" "$(cat "$HOME"/.epicli-backups/*/ini)"
+}
+
+test_own_shell_settings_are_kept() {
+    PLATFORM=linux
+    printf 'export MINE=1' > "$HOME/.zshrc"    # no newline at the end
+    install_configs
+    install_configs
+    equals "export MINE=1" "$(sed -n 1p "$HOME/.zshrc")"
+    equals 1 "$(grep -c '# epicli$' "$HOME/.zshrc")"
+    equals 1 "$(grep -c '# epicli$' "$HOME/.bashrc")"
+    echo "alias later=x" >> "$HOME/.zshrc"
+    remove_configs
+    equals "$(printf 'export MINE=1\nalias later=x')" "$(cat "$HOME/.zshrc")"
+}
+
+test_files_from_older_versions_are_left_alone() {
+    printf 'for rc in ~/.shared.d/*; do . "$rc"; done\nexport MINE=1\n' > "$HOME/.zshrc"
+    cp "$HOME/.zshrc" "$HOME/before"
+    contains "$(install_configs 2>&1)" "5.0 or older"
+    cmp "$HOME/before" "$HOME/.zshrc"
+}
+
+test_existing_profile_is_kept() {
+    PLATFORM=linux
+    echo mine > "$HOME/.profile"
+    install_configs
+    equals mine "$(cat "$HOME/.profile")"
+    [ ! -e "$HOME/.bash_profile" ]
 }
 
 test_unchanged_configs_make_no_backup() {
@@ -23,7 +48,7 @@ test_neovim_config_is_never_touched() {
     install_configs
     remove_configs
     equals "mine" "$(cat "$HOME/.config/nvim/init.lua")"
-    [ ! -e "$HOME/.bashrc" ]
+    [ ! -e "$HOME/.shared.d" ]
 }
 
 test_first_install_uses_default_theme() {

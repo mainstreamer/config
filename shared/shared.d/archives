@@ -1,7 +1,7 @@
 # extract and compress. Cheatsheet: extracthelp
 
 # extract: universal archive extractor
-extract() {
+function extract() {
     if [ -z "$1" ]; then
         echo "Usage: extract <archive> [archive2 ...]"
         echo "Run 'extracthelp' for format guide and cheatsheet"
@@ -35,7 +35,7 @@ extract() {
 
 # compress: universal archive creator
 # Usage: compress <format> <output> <input...>
-compress() {
+function compress() {
     if [ $# -lt 3 ]; then
         cat <<'USAGE'
 Usage: compress <format> <output-name> <file/dir...>

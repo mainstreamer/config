@@ -8,6 +8,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$ROOT/lib/common.sh"
 source "$ROOT/lib/packages.sh"
 source "$ROOT/lib/configs.sh"
+source "$ROOT/lib/conflicts.sh"
 source "$ROOT/lib/commands.sh"
 
 case "${1:-}" in

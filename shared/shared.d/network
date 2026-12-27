@@ -1,7 +1,7 @@
 # Network helpers. Cheatsheet: nethelp
 
 # ports: show listening ports
-ports() {
+function ports() {
     if command -v ss &>/dev/null; then
         ss -tlnp
     elif command -v lsof &>/dev/null; then
@@ -12,7 +12,7 @@ ports() {
 }
 
 # conns: all established TCP connections with process info
-conns() {
+function conns() {
     if command -v ss &>/dev/null; then
         ss -tnp state established
     elif command -v lsof &>/dev/null; then
@@ -23,7 +23,7 @@ conns() {
 }
 
 # lsport: show which process is using a specific port
-lsport() {
+function lsport() {
     if [ -z "$1" ]; then
         echo "Usage: lsport <port>"
         return 1
@@ -38,13 +38,13 @@ lsport() {
 }
 
 # netwatch: live view of established connections (auto-refresh every 2s)
-netwatch() {
+function netwatch() {
     local interval="${1:-2}"
     watch -n "$interval" 'ss -tnp state established 2>/dev/null'
 }
 
 # traffic: per-process bandwidth usage (requires nethogs or iftop)
-traffic() {
+function traffic() {
     if command -v nethogs &>/dev/null; then
         sudo nethogs
     elif command -v iftop &>/dev/null; then
@@ -57,7 +57,7 @@ traffic() {
 }
 
 # localip: show local network interfaces and their IPs
-localip() {
+function localip() {
     if command -v ip &>/dev/null; then
         ip -br a
     else
@@ -66,12 +66,12 @@ localip() {
 }
 
 # myip: show public IP address
-myip() {
+function myip() {
     curl -s --max-time 5 https://api.ipify.org && echo
 }
 
 # where: show geolocation info for your public IP
-where() {
+function where() {
     local data
     data=$(curl -s --max-time 8 "https://ipinfo.io") || { echo "where: request failed"; return 1; }
     if command -v jq &>/dev/null; then

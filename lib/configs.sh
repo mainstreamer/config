@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Copies configuration files from shared/ and settings/ into $HOME.
+# Copies configuration files from shared/ and settings/ into $HOME,
+# and hooks epicli into ~/.zshrc and ~/.bashrc.
 
 # install_file <source> <target>: copy a file; if the target exists and
 # differs, save it to ~/.epicli-backups/<timestamp>/ first.
@@ -16,22 +17,51 @@ install_file() {
     cp "$source" "$target"
 }
 
-# Shell startup files managed on this platform.
-shell_files() {
-    echo .zshrc .profile
-    [ "$PLATFORM" = macos ] || echo .bashrc .bash_profile
+# The shells set up on this platform.
+shells() {
+    echo zsh
+    [ "$PLATFORM" = macos ] || echo bash
+}
+
+# The one line epicli adds to ~/.zshrc and ~/.bashrc.
+load_line() { echo "[ -f ~/.shared.d/init/epicli.$1 ] && . ~/.shared.d/init/epicli.$1  # epicli"; }
+
+# ~/.zshrc and ~/.bashrc belong to the user: add the line once, change nothing else.
+add_load_line() {
+    local shell="$1" file="$HOME/.${1}rc"
+    grep -qxF "$(load_line "$shell")" "$file" 2>/dev/null && return 0
+    # epicli 5.0 and older replaced the whole file. That copy still loads ~/.shared.d itself.
+    if grep -qF 'for rc in ~/.shared.d/*' "$file" 2>/dev/null; then
+        warn "$file still holds the setup of epicli 5.0 or older. It works; to tidy it, see 'Coming from 5.0' in the README"
+        return 0
+    fi
+    printf '\n%s\n' "$(load_line "$shell")" >> "$file"
+    info "Added epicli to $file"
+}
+
+remove_load_line() {
+    local shell="$1" file="$HOME/.${1}rc" rest
+    grep -qxF "$(load_line "$shell")" "$file" 2>/dev/null || return 0
+    rest="$(grep -vxF "$(load_line "$shell")" "$file" || true)"
+    printf '%s\n' "$rest" > "$file"    # write in place: the file may be a symlink
 }
 
 install_shell_config() {
-    local file
-    for file in $(shell_files); do
-        install_file "$ROOT/shared/$file" "$HOME/$file"
-    done
-
+    local shell
     # ~/.shared.d belongs to epicli and is rebuilt on every install.
     rm -rf "$HOME/.shared.d"
     cp -r "$ROOT/shared/shared.d" "$HOME/.shared.d"
-    cp -r "$ROOT/shared/themes" "$HOME/.shared.d/themes"
+    cp -r "$ROOT/shared/init" "$ROOT/shared/themes" "$HOME/.shared.d/"
+
+    for shell in $(shells); do
+        add_load_line "$shell"
+    done
+
+    # Login shells read a profile, not ~/.bashrc. Make one only if there is none.
+    if [ "$PLATFORM" = linux ] && [ ! -e "$HOME/.bash_profile" ] &&
+       [ ! -e "$HOME/.bash_login" ] && [ ! -e "$HOME/.profile" ]; then
+        echo '[ -f ~/.bashrc ] && . ~/.bashrc' > "$HOME/.bash_profile"
+    fi
 
     # Hide the "Last login" line in new macOS terminal tabs.
     [ "$PLATFORM" = linux ] || touch "$HOME/.hushlogin"
@@ -64,9 +94,9 @@ install_configs() {
 }
 
 remove_configs() {
-    local file
-    for file in $(shell_files); do
-        rm -f "${HOME:?}/$file"
+    local shell
+    for shell in $(shells); do
+        remove_load_line "$shell"
     done
     rm -rf "$HOME/.shared.d"
     rm -f "$HOME/.config/starship.toml" "$HOME/.config/starship-theme" "$HOME/.config/mc/ini"

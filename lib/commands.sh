@@ -12,6 +12,7 @@ cmd_default() {
 }
 
 cmd_install() {
+    local shell
     info "Installing epicli $VERSION"
     install_homebrew
     install_tools
@@ -23,6 +24,9 @@ cmd_install() {
     rm -rf "$HOME/.epicli-manifest" "$HOME/.local/share/epicli/help"
 
     echo
+    for shell in $(shells); do
+        report_conflicts "$shell"
+    done
     info "Done. Open a new terminal, then try: epicli help"
 }
 
@@ -109,9 +113,9 @@ cmd_update() {
 
 cmd_uninstall() {
     local answer=""
-    echo "This removes epicli, its shell files (~/.bashrc, ~/.zshrc, ~/.shared.d, ...),"
+    echo "This removes epicli, its line in ~/.zshrc and ~/.bashrc, ~/.shared.d,"
     echo "and the prompt and Midnight Commander configs."
-    echo "Homebrew, the installed tools and ~/.epicli-backups are kept."
+    echo "Everything else in those two files, Homebrew, the tools and ~/.epicli-backups are kept."
     read -r -p "Continue? [y/N] " answer || true
     case "$answer" in y|Y) ;; *) echo "Cancelled."; return 0 ;; esac
 
@@ -119,7 +123,7 @@ cmd_uninstall() {
     rm -f "$LAUNCHER" "$VERSION_FILE"
     rm -rf "$EPICLI_DIR"
 
-    echo "epicli is removed. Your earlier shell files are in $BACKUPS_DIR"
+    echo "epicli is removed. Files it replaced earlier are in $BACKUPS_DIR"
     if via_homebrew; then echo "Finish with: brew uninstall epicli"; fi
 }
 
@@ -147,6 +151,8 @@ In your shell:
   themes [name]      Change the prompt theme
   Ctrl+R / Ctrl+T    Search history / files
   Alt+C / Alt+O      Jump to a folder / open a file
+
+Your own aliases and settings go in ~/.zshrc or ~/.bashrc, below the epicli line.
 
 TEXT
     print_components
