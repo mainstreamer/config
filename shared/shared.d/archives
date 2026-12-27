@@ -1,0 +1,70 @@
+# extract and compress. Cheatsheet: extracthelp
+
+# extract: universal archive extractor
+extract() {
+    if [ -z "$1" ]; then
+        echo "Usage: extract <archive> [archive2 ...]"
+        echo "Run 'extracthelp' for format guide and cheatsheet"
+        return 1
+    fi
+    for file in "$@"; do
+        if [ ! -f "$file" ]; then
+            echo "extract: '$file' is not a file"
+            continue
+        fi
+        case "$file" in
+            *.tar.bz2|*.tbz2) tar xjf "$file"    ;;
+            *.tar.gz|*.tgz)   tar xzf "$file"    ;;
+            *.tar.xz|*.txz)   tar xJf "$file"    ;;
+            *.tar.zst)        tar --zstd -xf "$file" ;;
+            *.tar)            tar xf "$file"     ;;
+            *.bz2)            bunzip2 "$file"    ;;
+            *.gz)             gunzip "$file"     ;;
+            *.xz)             unxz "$file"       ;;
+            *.zst)            unzstd "$file"     ;;
+            *.zip|*.jar)      unzip "$file"      ;;
+            *.rar)            unrar x "$file"    ;;
+            *.7z)             7z x "$file"       ;;
+            *.Z)              uncompress "$file" ;;
+            *.deb)            ar x "$file"       ;;
+            *.rpm)            rpm2cpio "$file" | cpio -idmv ;;
+            *)                echo "extract: unsupported format '$file'" ;;
+        esac
+    done
+}
+
+# compress: universal archive creator
+# Usage: compress <format> <output> <input...>
+compress() {
+    if [ $# -lt 3 ]; then
+        cat <<'USAGE'
+Usage: compress <format> <output-name> <file/dir...>
+
+Formats: tar.gz tar.bz2 tar.xz tar.zst zip 7z
+
+Examples:
+  compress tar.gz  backup   mydir/
+  compress tar.xz  release  src/ README.md
+  compress zip     photos   *.jpg
+  compress 7z      archive  project/
+
+Output name is without extension (added automatically).
+Run 'extracthelp' for full format comparison.
+USAGE
+        return 1
+    fi
+    local fmt="$1" out="$2"
+    shift 2
+    case "$fmt" in
+        tar.gz|tgz)    tar czf "${out}.tar.gz" "$@"  ;;
+        tar.bz2|tbz2)  tar cjf "${out}.tar.bz2" "$@" ;;
+        tar.xz|txz)    tar cJf "${out}.tar.xz" "$@"  ;;
+        tar.zst)        tar --zstd -cf "${out}.tar.zst" "$@" ;;
+        tar)            tar cf "${out}.tar" "$@"      ;;
+        zip)            zip -r "${out}.zip" "$@"      ;;
+        7z)             7z a "${out}.7z" "$@"         ;;
+        *)              echo "compress: unsupported format '$fmt'"
+                        echo "Supported: tar.gz tar.bz2 tar.xz tar.zst zip 7z"
+                        return 1 ;;
+    esac
+}

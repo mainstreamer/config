@@ -1,115 +1,68 @@
-# Architecture
+# How epicli works
 
-## Overview
-
-epicli is a cross-platform dotfiles manager that installs CLI tools, shell configuration, and Neovim setup. It supports Fedora, Debian, Ubuntu, Pop!_OS, Arch, and macOS.
-
-Neovim is a fast text editor (Treesitter, Telescope, file tree, git signs,
-terminal, etc.) with no LSP/autocompletion — see `archive/nvim-dev-setup/`
-for an archived LSP + language-toolchain setup that used to be installed
-via `--dev` mode, if that's ever needed again.
-
-One install profile: everything installs unconditionally, no sudo
-required. A former `--local` mode added personal-machine-only shell
-scripts (VPN, encryption, screen recording, etc.) — those are archived
-at `archive/local-scripts/` with instructions to source them manually.
-
-For a complete function-by-function trace of every network call and
-file operation the installer performs, see
-[docs/INSTALL_FLOW.md](INSTALL_FLOW.md) — keep it in sync with any
-change made here.
-
-## How Installation Works
-
-The bootstrap follows a two-phase architecture:
+## Files
 
 ```
-curl https://tldr.icu/i | bash
-  |
-  v
-install.sh (runs standalone, no dependencies)
-  |
-  |- Phase 1: Bootstrap
-  |   |- parse_args()       Parse --deps-only, --stow-only
-  |   |- setup_config_dir() Download repo archive to ~/.epicli
-  |   |- detect_os()        Identify platform and distro
-  |
-  |- source_libs()          Load lib/*.sh from the downloaded repo
-  |
-  |- Phase 2: Install (functions from lib/)
-      |- install_deps()     Install CLI tools (Homebrew, identically on every platform)
-      |- link_configs()     Create symlinks for shell, nvim, starship
-      |- post_install()     Sync nvim plugins
-      |- save_version()     Write version file
-      |- generate_manifest() Write manifest of installed tools
-      |- install_cli()      Generate ~/.local/bin/epicli helper
-      |- print_summary()    Show next steps
-```
-
-Phase 1 code lives in `install.sh` itself because it must run before the repo is available. Phase 2 code lives in `lib/` files that are sourced after the repo is downloaded.
-
-## Directory Map
-
-```
-install.sh              Orchestrator + bootstrap (standalone entry point)
+install.sh        Gets the files onto the machine, then runs `epicli install`
+epicli            The command line: maps each command to a function
+latest            The version number
 lib/
-  deps.sh               Homebrew install — the one mechanism, every platform
-  links.sh              Symlink creation, backup, custom apps
-  postinstall.sh        Nvim plugin sync, installation summary
-  cli.sh                CLI commands: version, check, update, uninstall
-  manifest.sh           Version tracking and manifest generation
+  common.sh       Paths, messages, small helpers
+  commands.sh     One function per command (install, status, check, update, ...)
+  packages.sh     Homebrew, tools and desktop apps
+  configs.sh      Copies config files into $HOME
 deps/
-  Brewfile              Brew packages (all brew-based platforms)
-  apps.conf             Custom apps per platform ([linux], [macos], [cli])
-  composer.json         PHP tool dependencies
+  tools.conf      Command-line tools (the only list)
+  apps.conf       Desktop apps per platform
 shared/
-  .bashrc               Linux shell entry point
-  .zshrc                macOS/Zsh entry point
-  .bash_profile         SSH login shell entry
-  .profile              POSIX fallback
-  starship.toml         Starship prompt theme
-  shared.d/             Modular shell scripts (symlinked to ~/.shared.d)
-nvim/                   Neovim config (symlinked to ~/.config/nvim) — no LSP
-archive/                Archived features kept for reference/reuse (not installed)
-settings/               App-specific settings (guake, iterm2)
-scripts/                Dev utilities (bump-version.sh, fix-treesitter.sh)
-docs/                   Documentation
+  .bashrc .zshrc .profile .bash_profile
+  shared.d/       Shell shortcuts, one file per topic
+  themes/         Prompt themes and the picker's preview script
+settings/         Midnight Commander, guake and iTerm2 settings
+tests/            Unit tests and the real-install test
+archive/          Old personal scripts, not installed
 ```
 
-## install.sh
+## Install, step by step
 
-Contains only code needed for standalone bootstrap:
+`install.sh`
 
-| Section | Purpose |
-|---------|---------|
-| Constants | PROJECT_NAME, VERSION, URLs, paths, colors |
-| Logging | `info()`, `ok()`, `warn()`, `error()` |
-| Utilities | `maybe_sudo()`, `check_commands_present()`, `print_install_hint()` |
-| Bootstrap | `setup_config_dir()`, `detect_os()` |
-| Args | `parse_args()`, `show_help()` |
-| Loader | `source_libs()` |
-| Main | `main()` — orchestration only |
+1. If it is part of a checkout, use that. Otherwise download `master.tar.gz` and
+   `master.tar.gz.sig` from tldr.icu, check the signature against the key inside
+   the script, and unpack to `~/.epicli`. A bad signature stops the install. The
+   replaced version is kept in `~/.epicli-backups/previous-release`.
+2. Run `epicli install`.
 
-## lib/ Files
+`epicli install` (`cmd_install`)
 
-| File | Responsibility | Key Functions |
-|------|---------------|---------------|
-| `deps.sh` | Install every CLI tool via Homebrew, on every platform | `install_deps()`, `install_homebrew()` (bootstraps brew, incl. one-time native-package-manager prereqs), `install_brew_packages()` (`brew bundle --file=deps/Brewfile`), `install_macos_extras()` |
-| `links.sh` | Filesystem setup | `link_configs()`, `link_shell()`, `link_nvim()`, `link_starship()`, `install_custom_apps()`, `backup_existing()` |
-| `postinstall.sh` | Post-install tasks | `post_install()`, `print_summary()` |
-| `cli.sh` | CLI commands + helper generator | `cmd_version()`, `cmd_check()`, `cmd_update()`, `cmd_force_update()`, `cmd_uninstall()`, `install_cli()` |
-| `manifest.sh` | Version and manifest | `get_local_version()`, `get_remote_version()`, `save_version()`, `generate_manifest()` |
+1. Install Homebrew if missing, and with dnf/apt/pacman the compiler it needs.
+2. `brew install` the tools whose command is missing.
+3. Install missing desktop apps. Failures only warn.
+4. Copy the config files. A file that differs is first saved to
+   `~/.epicli-backups/<timestamp>/`. `~/.shared.d` is rebuilt completely.
+5. Write `~/.local/bin/epicli`, a two-line launcher (not with Homebrew, which has its own).
+6. Write the version and date to `~/.epicli-version`.
 
-## How to Add a New Distro
+`epicli update` runs the installed `install.sh update`, which repeats all of this
+with a fresh download. With Homebrew it runs `brew upgrade epicli` instead.
 
-1. Add detection to `detect_os()` in `install.sh`
-2. If it can't already bootstrap Homebrew via an existing prereq branch,
-   add a `case "$DISTRO"` arm in `install_homebrew()` (`lib/deps.sh`) for
-   installing git/gcc/make/curl via its native package manager
-3. Nothing else — the tool list itself (`deps/Brewfile`) and every other
-   step is already identical for every platform
+## Network access
 
-## How to Add a New CLI Tool
+| Address | Why |
+|---|---|
+| tldr.icu | Version check, release archive and signature |
+| raw.githubusercontent.com/Homebrew | Homebrew's installer |
+| Homebrew and distro mirrors | Packages |
 
-Add it to `deps/Brewfile`. That's the single source of truth — it
-installs identically on every supported platform via `brew bundle`.
+## Shell startup
+
+`.bashrc` and `.zshrc` source every file in `~/.shared.d`, in name order. `00-paths`
+is first because the others check which tools exist.
+
+## Common changes
+
+- **Add a tool:** one line in `deps/tools.conf`.
+- **Add a shortcut:** the matching file in `shared/shared.d/`, plus its line in `help`.
+- **Add a theme:** `shared/themes/starship-<name>.toml`.
+- **Add a distro:** its package manager in `lib/packages.sh`, in
+  `install_homebrew_prerequisites` and `install_apps`.

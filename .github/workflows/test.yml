@@ -9,15 +9,13 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: shellcheck install.sh + lib/*.sh
-        run: shellcheck install.sh lib/*.sh
+      - run: make lint
 
   unit-tests:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Run unit tests
-        run: bash tests/run.sh
+      - run: make unit
 
   integration:
     needs: [shellcheck, unit-tests]
@@ -35,7 +33,7 @@ jobs:
           if command -v apt-get &>/dev/null; then apt-get update && apt-get install -y git sudo; fi
           if command -v pacman &>/dev/null; then pacman -Sy --noconfirm git sudo; fi
       - uses: actions/checkout@v4
-      - name: Run install.sh and verify the tool list
+      - name: Install and check the result
         run: bash tests/integration/run.sh
 
   integration-macos:
@@ -43,5 +41,5 @@ jobs:
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Run install.sh and verify the tool list
+      - name: Install and check the result
         run: bash tests/integration/run.sh

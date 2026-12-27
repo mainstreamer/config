@@ -1,4 +1,3 @@
-#!/bin/sh
 # Cryptography shortcuts: hashing, signatures, certs, passwords
 
 # SHA-256 hash of file(s). Two args = compare hashes.
