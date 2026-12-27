@@ -5,7 +5,7 @@
 | `make test` | shellcheck and unit tests | seconds |
 | `make test-integration DISTRO=fedora:latest` | real install in a Docker container | minutes |
 
-GitHub Actions runs both on every push, with the integration test on Fedora, Debian,
+GitHub Actions runs both on pull requests and on pushes to `master`, with the integration test on Fedora, Debian,
 Ubuntu, Arch and macOS.
 
 **Unit tests** are functions named `test_*` in `tests/unit/test_*.sh`. Each runs in its
