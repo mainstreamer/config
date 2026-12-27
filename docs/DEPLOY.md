@@ -11,13 +11,23 @@ A git checkout needs no release. For the user's side see [DISTRIBUTION.md](DISTR
 
 ## Release
 
-On an up-to-date `master` with everything committed and CI green:
+After your pull request is merged:
 
 ```bash
+git checkout master && git pull
 make patch      # or: make minor, make major
 ```
 
-`scripts/release.sh` then does this:
+`scripts/release.sh` first checks the following, and stops before changing anything if
+one fails:
+
+- you are on `master`, it matches GitHub, and nothing is uncommitted or untracked
+- the tests passed on GitHub for exactly this commit
+- the new version's tag does not exist yet
+- the signing key exists and matches the public key in `install.sh`
+- the server can be reached and written to
+
+It then asks for confirmation and does this:
 
 ```
 your machine     1. write the new version to `latest`, commit, tag vX.Y.Z
@@ -29,10 +39,10 @@ GitHub Actions   4. build epicli-X.Y.Z.tar.gz and create the GitHub release
                     in mainstreamer/homebrew-epicli
 ```
 
-tldr.icu is live after step 2, Homebrew a minute or so after step 3. The workflow does
-not wait for the tests, so check CI before you release.
+tldr.icu is live after step 2, Homebrew a minute or so after step 3.
 
 `make deploy` alone uploads the current version to tldr.icu and nothing else.
+`make check-deploy` only runs the key, server and uncommitted-files checks.
 
 ## Check it
 
@@ -47,7 +57,7 @@ All three should show the new version.
 ## If something goes wrong
 
 - **Upload failed:** the commit and tag exist only on your machine. Fix the cause, then
-  `make deploy && git push && git push origin vX.Y.Z`.
+  `make deploy && git push origin master vX.Y.Z`.
 - **The GitHub workflow failed:** tldr.icu has the new version, Homebrew the old one.
   Re-run the failed job on GitHub. If the release was already created, delete it first
   (`gh release delete vX.Y.Z`, which keeps the tag).
@@ -56,6 +66,7 @@ All three should show the new version.
 ## Needed once
 
 - **Signing key** in `~/.epicli-signing.pem`. Never commit it.
+- **GitHub CLI** (`gh`), logged in, to read the test results.
 - **SSH access** to the server as `root@do` (change with `SSH_HOST=`).
 - **GitHub secret** `HOMEBREW_TAP_TOKEN` in `mainstreamer/config`: a fine-grained token
   with Contents read/write on `mainstreamer/homebrew-epicli`.
