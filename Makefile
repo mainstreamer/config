@@ -3,7 +3,7 @@
 SHELL := /bin/bash
 VERSION := $(shell cat latest)
 
-# Release settings (see docs/RELEASING.md)
+# Release settings (see docs/DEPLOY.md)
 SSH_HOST    ?= root@do
 DEPLOY_PATH ?= /srv/dotfiles
 SIGNING_KEY ?= $(HOME)/.epicli-signing.pem

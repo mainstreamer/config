@@ -14,7 +14,7 @@ BASE_URL="${DOTFILES_URL:-https://tldr.icu}"
 EPICLI_DIR="$HOME/.epicli"
 PREVIOUS_DIR="$HOME/.epicli-backups/previous-release"
 
-# Public half of the release signing key (see docs/RELEASING.md)
+# Public half of the release signing key (see docs/DEPLOY.md)
 SIGNING_PUBLIC_KEY="-----BEGIN PUBLIC KEY-----
 MCowBQYDK2VwAyEA3bLWzARwyxqxk48f1bq+IJhfZfjPVEA+5l2BqupFwTU=
 -----END PUBLIC KEY-----"

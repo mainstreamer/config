@@ -18,6 +18,8 @@ brew install mainstreamer/epicli/epicli
 epicli
 ```
 
+All options are compared in [docs/DISTRIBUTION.md](docs/DISTRIBUTION.md).
+
 Then open a new terminal. You may be asked for your password: Homebrew's own
 installer and the desktop app (guake) need sudo.
 
@@ -55,4 +57,4 @@ unless you set another one.
 ## Develop
 
 `make` lists the tasks. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for how it
-works and [docs/RELEASING.md](docs/RELEASING.md) for publishing.
+works and [docs/DEPLOY.md](docs/DEPLOY.md) for publishing.
