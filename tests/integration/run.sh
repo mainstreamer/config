@@ -19,7 +19,9 @@ fi
 
 "$REPO/install.sh"
 
-status="$(bash -lc 'epicli status')"
+# In a new terminal, the shell must find epicli by itself.
+shell=bash; [ "$(uname -s)" != Darwin ] || shell=zsh
+status="$("$shell" -ic 'epicli status' </dev/null)"
 echo "$status"
 # Desktop apps may be unavailable in containers; every tool must be there.
 if echo "$status" | grep -v "Desktop app" | grep -q '^  ✗'; then

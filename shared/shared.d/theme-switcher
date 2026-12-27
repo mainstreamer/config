@@ -1,12 +1,12 @@
 # themes: switch the starship prompt theme.
 # Theme files are ~/.shared.d/themes/starship-<name>.toml.
 
-themes() {
+function themes() {
     local theme_dir="$HOME/.shared.d/themes"
     local target="$HOME/.config/starship.toml"
     local theme_record="$HOME/.config/starship-theme"
 
-    _themes_switch() {
+    function _themes_switch() {
         local name="$1" theme_file
         if [ "$name" = "default" ] || [ "$name" = "gruvbox-rainbow" ]; then
             theme_file="$theme_dir/starship.toml"

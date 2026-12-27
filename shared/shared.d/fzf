@@ -5,14 +5,14 @@
 command -v fzf &>/dev/null || return 0
 
 # fo: fuzzy-open file in editor (with bat preview)
-fo() {
+function fo() {
     local file
     file=$(fzf --preview 'bat --color=always --style=numbers --line-range=:500 {} 2>/dev/null || head -500 {}')
     [ -n "$file" ] && ${EDITOR:-nano} "$file"
 }
 
 # fcd / fj: fuzzy-cd into directory
-fcd() {
+function fcd() {
     local dir
     if command -v fd &>/dev/null; then
         dir=$(fd --type d --hidden --follow --exclude .git 2>/dev/null | fzf --preview 'eza --tree --icons --level=1 {} 2>/dev/null || ls {}')
@@ -24,7 +24,7 @@ fcd() {
 alias fj='fcd'
 
 # fkill: fuzzy process killer
-fkill() {
+function fkill() {
     local pid
     pid=$(ps -ef | sed 1d | fzf --multi --header='Select process(es) to kill (Tab=multi-select)' \
         --preview 'echo {}' --preview-window=up:1) || return
@@ -54,7 +54,7 @@ fi
 
 # When at a filesystem root (/ /etc /opt etc.), fd/find from '.' scans the entire
 # system and hangs. Return explicit useful search paths for shallow roots, '.' otherwise.
-_fzf_search_roots() {
+function _fzf_search_roots() {
     case "$PWD" in
         /|/bin|/boot|/dev|/etc|/lib*|/opt|/proc|/run|/srv|/sys|/tmp|/usr|/var)
             echo "$HOME" /opt /etc /srv /var/www /root
@@ -70,7 +70,7 @@ _fzf_search_roots() {
 # .gitignore). The one piece of widget logic that's identical across all
 # three widgets below and both shells, so it's factored out once here
 # instead of repeated six times.
-_fzf_build_search_cmd() {
+function _fzf_build_search_cmd() {
     local kind="$1" roots="$2" type_flag=""
     case "$kind" in
         files) type_flag="--type f" ;;
@@ -101,7 +101,7 @@ case "${SHELL_TYPE:-${SHELL##*/}}" in
         if fzf --bash &>/dev/null; then
             eval "$(fzf --bash)"
         else
-            _fzf_try() { [ -f "$1" ] && . "$1"; }
+            function _fzf_try() { [ -f "$1" ] && . "$1"; }
             # Try paths in priority order, stop after first hit for each type
             for f in /home/linuxbrew/.linuxbrew/opt/fzf/shell/key-bindings.bash \
                      /opt/homebrew/opt/fzf/shell/key-bindings.bash \
@@ -142,7 +142,7 @@ esac
 case "${SHELL_TYPE:-${SHELL##*/}}" in
     bash)
         # Alt+C: fuzzy cd — places "cd <dir>" on command line, Enter to execute
-        __fzf_cd_clean__() {
+        function __fzf_cd_clean__() {
             local cmd dir roots
             roots=$(_fzf_search_roots)
             cmd=$(_fzf_build_search_cmd dirs "$roots")
@@ -157,7 +157,7 @@ case "${SHELL_TYPE:-${SHELL##*/}}" in
         [ "$IS_MACOS" = 1 ] && bind -x '"ç": __fzf_cd_clean__'
 
         # Alt+O: fuzzy open file — Enter=edit in $EDITOR, Alt+Enter=preview
-        __fzf_open_file__() {
+        function __fzf_open_file__() {
             local cmd out key file roots
             roots=$(_fzf_search_roots)
             cmd=$(_fzf_build_search_cmd files "$roots")
@@ -183,7 +183,7 @@ case "${SHELL_TYPE:-${SHELL##*/}}" in
         [ "$IS_MACOS" = 1 ] && bind -x '"ø": __fzf_open_file__'
 
         # Alt+F: fuzzy files+folders combined — files open in editor, dirs cd into
-        __fzf_find_all__() {
+        function __fzf_find_all__() {
             local fd_cmd entry roots
             roots=$(_fzf_search_roots)
             fd_cmd=$(_fzf_build_search_cmd all "$roots")

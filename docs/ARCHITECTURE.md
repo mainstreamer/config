@@ -11,11 +11,12 @@ lib/
   commands.sh     One function per command (install, status, check, update, ...)
   packages.sh     Homebrew, tools and desktop apps
   configs.sh      Copies config files into $HOME
+  conflicts.sh    Finds shortcuts that the user's shell files also define
 deps/
   tools.conf      Command-line tools (the only list)
   apps.conf       Desktop apps per platform
 shared/
-  .bashrc .zshrc .profile .bash_profile
+  init/           What ~/.zshrc and ~/.bashrc load
   shared.d/       Shell shortcuts, one file per topic
   themes/         Prompt themes and the picker's preview script
 settings/         Midnight Commander, guake and iTerm2 settings
@@ -40,8 +41,11 @@ archive/          Old personal scripts, not installed
 3. Install missing desktop apps. Failures only warn.
 4. Copy the config files. A file that differs is first saved to
    `~/.epicli-backups/<timestamp>/`. `~/.shared.d` is rebuilt completely.
+   `~/.zshrc` and, on Linux, `~/.bashrc` get one line that loads epicli, once. A bash
+   profile is created only if there is none.
 5. Write `~/.local/bin/epicli`, a two-line launcher (not with Homebrew, which has its own).
 6. Write the version and date to `~/.epicli-version`.
+7. List shortcuts that `~/.zshrc` or `~/.bashrc` also define. Nothing is changed.
 
 `epicli update` runs the installed `install.sh update`, which repeats all of this
 with a fresh download. With Homebrew it runs `brew upgrade epicli` instead.
@@ -56,7 +60,9 @@ with a fresh download. With Homebrew it runs `brew upgrade epicli` instead.
 
 ## Shell startup
 
-`.bashrc` and `.zshrc` source every file in `~/.shared.d`, in name order. `00-paths`
+`~/.zshrc` and `~/.bashrc` belong to the user. The epicli line in them loads
+`~/.shared.d/init/epicli.zsh` or `epicli.bash`, which sources every file directly in
+`~/.shared.d`, in name order. `00-paths`
 is first because the others check which tools exist.
 
 ## Common changes
@@ -66,3 +72,6 @@ is first because the others check which tools exist.
 - **Add a theme:** `shared/themes/starship-<name>.toml`.
 - **Add a distro:** its package manager in `lib/packages.sh`, in
   `install_homebrew_prerequisites` and `install_apps`.
+
+Functions in `shared.d` are written `function name() {`. Without the keyword, a user
+alias of the same name makes the shell stop with a syntax error.

@@ -2,7 +2,7 @@
 
 # SHA-256 hash of file(s). Two args = compare hashes.
 # Usage: sha <file> [file2]
-sha() {
+function sha() {
     if [ $# -eq 0 ]; then
         echo "Usage: sha <file> [file2]"
         echo "  sha myfile.iso          Print SHA-256"
@@ -52,7 +52,7 @@ sha() {
 
 # Verify GPG signature (detached .sig/.asc or inline)
 # Usage: checksig <file> [signature_file]
-checksig() {
+function checksig() {
     if [ $# -eq 0 ]; then
         echo "Usage: checksig <file> [sigfile]"
         echo "  checksig doc.pdf                 Auto-find .sig or .asc"
@@ -84,7 +84,7 @@ checksig() {
 
 # GPG detached-sign a file (creates .sig)
 # Usage: signfile <file>
-signfile() {
+function signfile() {
     if [ $# -eq 0 ]; then
         echo "Usage: signfile <file>"
         return 0
@@ -100,7 +100,7 @@ signfile() {
 
 # Show fingerprint of GPG key, SSH key, or TLS certificate
 # Usage: fingerprint <file|email|host:port>
-fingerprint() {
+function fingerprint() {
     if [ $# -eq 0 ]; then
         echo "Usage: fingerprint <file|email|host>"
         echo "  fingerprint id_ed25519.pub     SSH public key"
@@ -134,7 +134,7 @@ fingerprint() {
 
 # Show TLS certificate details for a domain or .pem file
 # Usage: certinfo <host|file> [port]
-certinfo() {
+function certinfo() {
     if [ $# -eq 0 ]; then
         echo "Usage: certinfo <host|file> [port]"
         echo "  certinfo example.com        HTTPS cert"
@@ -158,7 +158,7 @@ certinfo() {
 
 # Generate a secure random password
 # Usage: pw [length]
-pw() {
+function pw() {
     local len="${1:-24}"
     if command -v openssl &>/dev/null; then
         openssl rand -base64 48 | tr -d '/+\n' | head -c "$len"

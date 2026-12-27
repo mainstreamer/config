@@ -7,12 +7,12 @@ alias dce='docker compose exec -it'
 alias ds='docker stop $(docker ps -q)'
 
 # Quick container shell
-dsh() {
+function dsh() {
     docker exec -it "$1" /bin/sh -c "command -v bash && exec bash || exec sh"
 }
 
 # Remove all stopped containers
-dclean() {
+function dclean() {
     docker container prune -f
     docker image prune -f
 }

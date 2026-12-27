@@ -17,7 +17,7 @@ alias gc='git commit --verbose'
 alias gc!='git commit --verbose --amend'
 alias gca='git commit --verbose --all'
 alias gca!='git commit --verbose --all --amend'
-gcam() {
+function gcam() {
     local branch ticket msg
     branch=$(git branch --show-current 2>/dev/null)
     # Auto-prefix ticket if branch is named like ABC-123 or ABC-123-description.
@@ -37,7 +37,7 @@ alias gcn!='git commit --verbose --no-edit --amend'
 alias gbr='git branch'
 alias gba='git branch --all'
 # gbd: delete branch — fzf picker if no arg given (safe, merged only)
-gbd() {
+function gbd() {
     if [ -n "$1" ]; then
         git branch --delete "$@"
         return
@@ -52,7 +52,7 @@ gbd() {
 }
 
 # gbD: force-delete branch — fzf picker if no arg given
-gbD() {
+function gbD() {
     if [ -n "$1" ]; then
         git branch --delete --force "$@"
         return
@@ -78,7 +78,7 @@ alias gl='git pull'
 alias gf='git fetch'
 
 # _git_diff_or_msg: run git diff, show paged output or "no changes" message
-_git_diff_or_msg() {
+function _git_diff_or_msg() {
     local label="$1"; shift
     local out
     out=$(git diff "$@" 2>&1)
@@ -90,7 +90,7 @@ _git_diff_or_msg() {
 }
 
 # _git_stat_colored: run git diff --stat, colorise added/removed counts, page if long
-_git_stat_colored() {
+function _git_stat_colored() {
     local label="$1"; shift
     local out
     out=$(git diff --stat "$@" 2>&1)
@@ -116,7 +116,7 @@ _git_stat_colored() {
 }
 
 # _fzf_pick_commit: fzf commit picker, returns hash
-_fzf_pick_commit() {
+function _fzf_pick_commit() {
     git log --oneline --color=always | \
         fzf --ansi --no-sort \
             --preview 'git show --stat --color=always {1}' \
@@ -125,46 +125,46 @@ _fzf_pick_commit() {
 }
 
 # Diff
-gd()    { _git_diff_or_msg "working tree" "$@"; }
-gdh()   { _git_diff_or_msg "vs HEAD" HEAD "$@"; }
-gdhf()  { _git_stat_colored "vs HEAD" HEAD "$@"; }
-gds()   { _git_diff_or_msg "staged" --staged "$@"; }
+function gd()    { _git_diff_or_msg "working tree" "$@"; }
+function gdh()   { _git_diff_or_msg "vs HEAD" HEAD "$@"; }
+function gdhf()  { _git_stat_colored "vs HEAD" HEAD "$@"; }
+function gds()   { _git_diff_or_msg "staged" --staged "$@"; }
 
 # gdm: diff current branch vs main (or master)
-gdm() {
+function gdm() {
     local base
     base=$(git rev-parse --verify main &>/dev/null && echo main || echo master)
     _git_diff_or_msg "vs $base" "$base"...HEAD
 }
 
 # gdmf: colored file summary of current branch vs main
-gdmf() {
+function gdmf() {
     local base
     base=$(git rev-parse --verify main &>/dev/null && echo main || echo master)
     _git_stat_colored "vs $base" "$base"...HEAD
 }
 
 # gdl: diff vs last commit (HEAD~1) or HEAD~N
-gdl() {
+function gdl() {
     local n="${1:-1}"
     _git_diff_or_msg "vs HEAD~$n" "HEAD~$n"
 }
 
 # gdlf: colored file summary vs last commit (HEAD~1) or HEAD~N
-gdlf() {
+function gdlf() {
     local n="${1:-1}"
     _git_stat_colored "vs HEAD~$n" "HEAD~$n"
 }
 
 # gdc: diff vs a specific commit — fzf picker if no arg given
-gdc() {
+function gdc() {
     local commit="${1:-$(_fzf_pick_commit 'Select commit to diff against')}"
     [ -z "$commit" ] && return 0
     _git_diff_or_msg "vs $commit" "$commit"
 }
 
 # gdcf: colored file summary vs a specific commit — fzf picker if no arg given
-gdcf() {
+function gdcf() {
     local commit="${1:-$(_fzf_pick_commit 'Select commit for summary')}"
     [ -z "$commit" ] && return 0
     _git_stat_colored "vs $commit" "$commit"
@@ -181,7 +181,7 @@ alias grba='git rebase --abort'
 alias grbs='git rebase --skip'
 
 # gri: interactive rebase (defaults to last 2 commits)
-gri() { git rebase -i "HEAD~${1:-2}"; }
+function gri() { git rebase -i "HEAD~${1:-2}"; }
 
 # Reset / Restore
 alias grh='git reset'
@@ -220,7 +220,7 @@ alias gitgraph='git log --graph --all --decorate --oneline --color=always --form
 # Interactive pickers (need fzf)
 if command -v fzf &>/dev/null; then
     # gb: interactive git branch picker with preview
-    gb() {
+    function gb() {
         local branch target
         branch=$(git branch --all --sort=-committerdate --format='%(refname:short)' 2>/dev/null | \
             grep -v 'HEAD' | \
@@ -240,7 +240,7 @@ if command -v fzf &>/dev/null; then
 
     # gitlog: interactive commit browser with diff preview
     # Enter = show commit, Alt+Enter = paste hash to command line
-    gitlog() {
+    function gitlog() {
         local out key hash
         out=$(git log --oneline --graph --color=always | \
             fzf --ansi --no-sort --reverse \
@@ -265,7 +265,7 @@ if command -v fzf &>/dev/null; then
 
     # gitdiff: interactive file diff picker showing changes against HEAD
     # Pick any modified/staged file and see its delta diff
-    gitdiff() {
+    function gitdiff() {
         local file
         file=$(git diff --name-only HEAD | \
             fzf --preview 'git diff --color=always HEAD -- {} 2>/dev/null || echo "No changes"' \
@@ -284,7 +284,7 @@ if command -v delta &>/dev/null; then
     export DELTA_NAVIGATE="true"
 
     # diff: compare any two files with delta (not just git-tracked)
-    diff() {
+    function diff() {
         if [ $# -lt 2 ]; then
             echo "Usage: diff <file1> <file2>"
             return 1

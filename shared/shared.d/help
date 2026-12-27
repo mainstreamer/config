@@ -1,7 +1,7 @@
 # Cheatsheets. Run `info` to browse them, or call one directly (githelp, ...).
 
 # info: pick a cheatsheet with fzf. Each topic is a <topic>help function below.
-info() {
+function info() {
     local topic
     if ! command -v fzf &>/dev/null; then
         echo "info needs fzf. Cheatsheets: githelp dockerhelp navhelp keyshelp shellhelp"
@@ -14,7 +14,7 @@ info() {
     [ -n "$topic" ] && "${topic}help" | less -R
 }
 
-githelp() {
+function githelp() {
     cat <<'GITHELP'
  Git Shortcuts Cheatsheet
 ─────────────────────────────────────────────────
@@ -112,7 +112,7 @@ githelp() {
 GITHELP
 }
 
-dockerhelp() {
+function dockerhelp() {
     cat <<'DOCKERHELP'
  Docker Shortcuts Cheatsheet
 ─────────────────────────────────────────────────
@@ -127,7 +127,7 @@ dockerhelp() {
 DOCKERHELP
 }
 
-navhelp() {
+function navhelp() {
     cat <<'NAVHELP'
  Navigation & Search Cheatsheet
 ─────────────────────────────────────────────────
@@ -149,7 +149,7 @@ navhelp() {
 NAVHELP
 }
 
-keyshelp() {
+function keyshelp() {
     cat <<'KEYSHELP'
  Keyboard Shortcuts Cheatsheet
 ─────────────────────────────────────────────────
@@ -188,7 +188,7 @@ keyshelp() {
 KEYSHELP
 }
 
-shellhelp() {
+function shellhelp() {
     cat <<'SHELLHELP'
  Shell Aliases Cheatsheet
 ─────────────────────────────────────────────────
@@ -233,7 +233,7 @@ shellhelp() {
 SHELLHELP
 }
 
-nethelp() {
+function nethelp() {
     cat <<'NETHELP'
  Networking Shortcuts Cheatsheet
 ─────────────────────────────────────────────────
@@ -286,7 +286,7 @@ nethelp() {
 NETHELP
 }
 
-extracthelp() {
+function extracthelp() {
     cat <<'EXTRACTHELP'
  Archive & Compression Cheatsheet
 ─────────────────────────────────────────────────
@@ -379,7 +379,7 @@ extracthelp() {
 EXTRACTHELP
 }
 
-cryptohelp() {
+function cryptohelp() {
     cat <<'CRYPTOHELP'
  Crypto & Encoding Cheatsheet
 ─────────────────────────────────────────────────
@@ -397,7 +397,7 @@ cryptohelp() {
 CRYPTOHELP
 }
 
-btophelp() {
+function btophelp() {
     cat <<'BTOPHELP'
  btop Cheatsheet
 ─────────────────────────────────────────────────

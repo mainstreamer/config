@@ -41,12 +41,30 @@ In the shell, `info` opens every cheatsheet. Good ones to start with are
 
 - Installs [these tools](deps/tools.conf) with Homebrew, skipping any you already have,
   and [these apps](deps/apps.conf).
-- Replaces `~/.bashrc`, `~/.bash_profile`, `~/.profile` and `~/.zshrc`
-  (on macOS only `~/.zshrc` and `~/.profile`), `~/.shared.d` and the Midnight Commander config.
-  A replaced file that differed is saved in `~/.epicli-backups/` first.
+- Adds one line to `~/.zshrc` (and on Linux `~/.bashrc`) that loads epicli from
+  `~/.shared.d`. The rest of those files is yours and is never changed.
+- Replaces `~/.shared.d` and the Midnight Commander config. A replaced Midnight
+  Commander config is saved in `~/.epicli-backups/` first; `~/.shared.d` is not.
 - Sets the starship prompt, unless you have your own `~/.config/starship.toml`.
 
-Uninstalling keeps Homebrew, the tools and your backups.
+Uninstalling removes that line and keeps Homebrew, the tools and your backups.
+
+## Your own settings
+
+Put aliases, `PATH` entries and anything else in `~/.zshrc` or `~/.bashrc`, below the
+epicli line so they win over epicli's. Do not put files in `~/.shared.d`: every
+update rebuilds it.
+
+If you and epicli use the same name for a shortcut, `epicli install` and
+`epicli update` list it. Either rename yours, or move the epicli line above your
+shortcuts, once: updates never move it back. A function of yours with the name of an
+epicli alias must be renamed. Shortcuts that come from plugins are not checked.
+
+## Coming from 5.0 or older
+
+Those versions replaced the whole `~/.zshrc` and `~/.bashrc`. epicli leaves such files
+alone and they keep working. To tidy one, delete everything except your own lines
+and run `epicli install`, which adds the epicli line.
 
 ## Neovim
 
